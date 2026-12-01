@@ -56,7 +56,7 @@ def handle_start():
         "比價 AirPods Pro USD 199\n\n"
         "🧳 開始旅程：NEWTRIP 北海道 2027\n"
         "🏠 回到日常：USEDEFAULT\n"
-        "📊 查看花費：EXPENSE ・ RECENT\n\n"
+        "📊 查看花費：今天 ・ 本月 ・ 本趟\n\n"
         "📖 全部指令：HELP"
     )
 
@@ -72,8 +72,11 @@ def handle_help():
         "SPENT\n"
         "Lunch MYR 59.9\n"
         "Taxi MYR 20\n\n"
-        "📊 查看與刪除\n"
-        "EXPENSE → 本趟／日常明細\n"
+        "📊 花費統計（依分類）\n"
+        "今天 ・ 昨天 ・ 本週 ・ 本月 ・ 上個月\n"
+        "本趟 → 整趟合計、每日平均、預算\n\n"
+        "🧾 明細與刪除\n"
+        "EXPENSE → 本趟／日常全部明細\n"
         "RECENT → 最近 10 筆（RECENT 20 更多）\n"
         "DELETEEXPENSE 2 → 刪除 RECENT 第 2 筆\n"
         "BUDGET 30000 → 設定預算\n\n"

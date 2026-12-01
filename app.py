@@ -15,6 +15,7 @@ from commands.utility import *
 from commands.shopping import *
 from commands.trips import *
 from commands.expenses import *
+from commands.reports import handle_report, report_period
 from commands.quick import (
     compare_argument,
     handle_compare,
@@ -190,6 +191,12 @@ def route_text_message(user_key, platform, text):
         return handle_deleteprice(text)
     if is_twprice_command(text):
         return handle_twprice(user_key, text)
+
+    # Spending summaries: 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟.
+    period = report_period(text)
+
+    if period:
+        return handle_report(user_key, period)
 
     # Buttons and the one-line flow (Phase 2).
     if is_undo_command(text):

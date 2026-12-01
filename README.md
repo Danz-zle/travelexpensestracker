@@ -337,6 +337,16 @@ BUDGET 30000
 
 ---
 
+## Spending Reports (since 1 Dec 2026)
+
+Type one word (or tap the buttons under any report):
+
+今天 · 昨天 · 本週 · 本月 · 上個月 · 本趟
+
+(English: TODAY, YESTERDAY, WEEK, MONTH, LASTMONTH, TRIP)
+
+Each report covers the current bucket (the active trip, or Daily) and shows the total, the split by category with percentages, the average per day (week, month, trip) and the three biggest expenses. 本趟 also shows the budget; in Daily mode it shows this month. Days run midnight to midnight, Taipei time; weeks start on Monday.
+
 ## View Expense Summary
 
 EXPENSE
@@ -438,6 +448,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.5 (1 Dec 2026): 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟 reports by category.
 
 Version 2.4 (1 Dec 2026): expense categories with buttons, 改成比價 button.
 
