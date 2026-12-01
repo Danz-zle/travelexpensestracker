@@ -75,10 +75,32 @@ def remove_currency_words(text):
     return cleaned
 
 
+# A number may be written plainly (12000, 59.9) or with thousands
+# separators (12,000 or 1,234.56). The full-width comma is accepted too.
+NUMBER_PATTERN = r"\d{1,3}(?:[,\uFF0C]\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
+
+MINUS_SIGNS = "-\u2212\uFF0D"
+
+
+def is_negative_number(text, start):
+    """
+    True when the number starting at `start` has a minus sign directly
+    in front of it, and that minus sign is not part of a word.
+    "Lunch -50" is negative. "T-800" and "iPhone-15" are not.
+    """
+    if start == 0 or text[start - 1] not in MINUS_SIGNS:
+        return False
+
+    if start == 1:
+        return True
+
+    return text[start - 2].isspace()
+
+
 def extract_last_number(text):
     matches = list(
         re.finditer(
-            r"\d+(?:\.\d+)?",
+            NUMBER_PATTERN,
             text
         )
     )
@@ -87,7 +109,16 @@ def extract_last_number(text):
         return None, text
 
     last_match = matches[-1]
-    raw_number = last_match.group()
+
+    # Negative amounts are refused instead of being saved as positive.
+    if is_negative_number(text, last_match.start()):
+        return None, text
+
+    raw_number = (
+        last_match.group()
+        .replace(",", "")
+        .replace("\uFF0C", "")
+    )
 
     price = float(raw_number) if "." in raw_number else int(raw_number)
 
