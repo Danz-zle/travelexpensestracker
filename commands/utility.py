@@ -57,13 +57,15 @@ def handle_start():
         "🧳 開始旅程：NEWTRIP 北海道 2027\n"
         "🏠 回到日常：USEDEFAULT\n"
         "📊 查看花費：今天 ・ 本月 ・ 本趟\n\n"
-        "📖 全部指令：HELP"
+        "📖 全部指令：HELP\n"
+        "👇 常用功能都在下方選單"
     )
 
 
 def handle_help():
     return (
-        "📖 使用說明 / Guide\n\n"
+        "📖 使用說明 / Guide\n"
+        "（最常用的功能都在下方選單）\n\n"
         "💰 記帳\n"
         "拉麵 1200 → 用目前旅程的幣別\n"
         "拉麵 JPY 1200 → 指定幣別\n"

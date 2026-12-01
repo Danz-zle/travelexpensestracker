@@ -231,8 +231,10 @@ def handle_quick_record(user_key, platform, text):
         return (
             "🤔 看不懂這句。\n\n"
             "記帳：拉麵 1200\n"
+            "統計：今天 ・ 昨天 ・ 本週 ・ 本月 ・ 本趟\n"
             "比價：比價 AirPods Pro USD 199\n"
-            "說明：HELP"
+            "說明：HELP\n\n"
+            "也可以直接點下方選單。"
         )
 
     if problem == "negative":

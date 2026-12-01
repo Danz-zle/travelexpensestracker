@@ -337,6 +337,12 @@ BUDGET 30000
 
 ---
 
+## Menus (since 1 Dec 2026)
+
+* Telegram: a six-button keyboard (📊 今天 · 🧳 本趟 · 📅 本月 · 🧾 最近 · 🔍 比價 · 📖 說明) stays in place of the normal keyboard, and "/" shows /today, /trip, /month, /recent, /help.
+* LINE: a rich menu (static/line_menu.png, drawn by static/make_line_menu.py) with the same six buttons. The bot creates it and sets it as the default on start-up when `LINE_RICH_MENU_ENABLED = True` in config.py. To remove it, delete "travel-menu-v1" in the LINE Official Account Manager or set the flag to False and delete it with the Messaging API.
+* Every button sends a plain word (今天, 本趟, 本月, 最近, 比價, 說明), so typing the word works too.
+
 ## Spending Reports (since 1 Dec 2026)
 
 Type one word (or tap the buttons under any report):

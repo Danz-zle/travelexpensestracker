@@ -10,6 +10,7 @@ from replies import as_reply, line_quick_reply, telegram_markup
 from sheets_api import SheetsUnavailable
 import telegram_security
 import keep_awake
+import menu
 
 from commands.utility import *
 from commands.shopping import *
@@ -37,6 +38,9 @@ telegram_security.register_secret_with_telegram()
 # Stay awake at meal times on Render's free plan (see keep_awake.py).
 keep_awake.start()
 
+# Telegram "/" commands and the LINE rich menu (in the background).
+menu.start()
+
 SHEETS_UNAVAILABLE_REPLY = (
     "⚠️ 暫時無法連線 Google Sheets\n"
     "無法讀取資料，這次沒有做任何變更。請一分鐘後再試。\n"
@@ -57,10 +61,11 @@ UNEXPECTED_ERROR_REPLY = (
 def send_telegram_message(chat_id, reply):
     reply = as_reply(reply)
     payload = {"chat_id": chat_id, "text": reply.text}
-    markup = telegram_markup(reply)
 
-    if markup:
-        payload["reply_markup"] = markup
+    # A message can carry either inline buttons or the menu keyboard.
+    # The menu keyboard stays on screen once sent, so it only needs to
+    # ride along with replies that have no inline buttons.
+    payload["reply_markup"] = telegram_markup(reply) or menu.telegram_keyboard()
 
     try:
         requests.post(TELEGRAM_BASE_URL + "/sendMessage", json=payload, timeout=10)
@@ -145,7 +150,7 @@ def handle_text_message(user_key, platform, text):
 
 
 def route_text_message(user_key, platform, text):
-    text = normalize_command_text(text or "")
+    text = normalize_command_text(menu.menu_word(text or ""))
 
     if is_cancel_command(text):
         return handle_cancel(user_key)
