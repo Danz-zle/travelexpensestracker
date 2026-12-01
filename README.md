@@ -163,56 +163,29 @@ requirements.txt
 
 # Google Sheets Tabs
 
-## TaiwanPrices
+Spreadsheet: "Travel Expense Tracker". Column order checked against the live sheet on 1 Dec 2026.
 
-Stores Taiwan reference prices.
+| Tab | Columns, left to right | Purpose |
+|---|---|---|
+| Sheet1 | Timestamp, Item, Currency, Original Price, Converted TWD, Taiwan Price, Difference %, Decision, Raw Message | Log of every price check |
+| TaiwanPrices | item, taiwan_price | Taiwan reference prices |
+| Expenses | timestamp, user_key, trip_name, item, currency, original_price, converted_twd, platform | Expense records |
+| Budget | user_key, trip_name, budget_twd, last_updated | Budget per trip |
+| Trips | user_key, trip_name, is_active, created_at, last_updated | Trips and the active trip |
 
-Columns:
-
-* Item
-* Taiwan Price
-* Updated Time
-
----
-
-## Expenses
-
-Stores expense records.
-
-Columns:
-
-* Timestamp
-* User Key
-* Trip Name
-* Platform
-* Item
-* Currency
-* Original Price
-* Converted TWD
+The Apps Script bound to this spreadsheet (Extensions → Apps Script, file Code.gs) is the only code that writes to it. Python never assumes column positions; it sends and reads named fields.
 
 ---
 
-## Budgets
+# Reliability rules (since 1 Dec 2026)
 
-Stores budget by trip.
-
-Columns:
-
-* User Key
-* Trip Name
-* Budget TWD
-
----
-
-## Trips
-
-Stores trip information.
-
-Columns:
-
-* User Key
-* Trip Name
-* Active Flag
+* The bot says a save, change or delete worked only after Google Sheets confirms it (`success: true`).
+* If Google Sheets cannot be read, the bot says so ("暫時無法連線 Google Sheets") instead of showing zero expenses, no budget, or switching to Daily.
+* `YESDELETE` re-checks that the chosen row still holds the same expense before deleting. If the list changed, nothing is deleted and you are asked to run `RECENT` again.
+* `ADDPRICE` and `TWPRICE` add a new item or update an existing one; they never create duplicate rows.
+* Price checks show "比對項目" when the saved item that matched is not exactly the name you typed, because the price lookup matches names loosely.
+* Amounts with thousands separators (`12,000`, `1,234.56`) are read correctly. Negative amounts and zero prices are refused.
+* Exchange-rate lookups give up after 8 seconds and the bot says the conversion failed. Nothing is recorded.
 
 ---
 
@@ -440,7 +413,7 @@ YUAN
 
 # Current Version
 
-Version 2.1
+Version 2.2 (1 Dec 2026): reliability fixes, see "Reliability rules".
 
 Modules:
 
