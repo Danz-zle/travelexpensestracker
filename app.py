@@ -6,6 +6,7 @@ from flask import Flask, request, jsonify
 
 from command_aliases import normalize_command_text
 from config import LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, TELEGRAM_BASE_URL
+from currency_utils import taiwan_price_only
 from replies import as_reply, line_quick_reply, telegram_markup
 from sheets_api import SheetsUnavailable
 import telegram_security
@@ -198,6 +199,9 @@ def route_text_message(user_key, platform, text):
         return handle_deleteprice(text)
     if is_twprice_command(text):
         return handle_twprice(user_key, text)
+    if taiwan_price_only(text) is not None:
+        # "台灣 450" after a price check = TWPRICE 450.
+        return handle_twprice(user_key, f"TWPRICE {taiwan_price_only(text)}")
 
     # Spending summaries: 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟.
     period = report_period(text)

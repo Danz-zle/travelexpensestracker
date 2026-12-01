@@ -21,7 +21,8 @@ from currency_utils import (
     detect_currency,
     extract_last_number,
     normalize_spaces,
-    remove_currency_words
+    remove_currency_words,
+    split_taiwan_price
 )
 from categories import CATEGORIES, guess_category, label as category_label
 from formatters import is_default_trip
@@ -498,9 +499,19 @@ def compare_argument(text):
     return None
 
 
+COMPARE_USAGE = (
+    "用法：比價 AirPods Pro USD 199\n"
+    "（在旅程中可省略幣別）\n"
+    "知道台灣價可一起輸入：比價 AirPods Pro USD 199 台灣 7490"
+)
+
+
 def handle_compare(user_key, argument, price_compare):
     if not argument:
-        return "用法：比價 AirPods Pro USD 199\n（在旅程中可省略幣別）"
+        return COMPARE_USAGE
+
+    # "比價 手帕 JPY 3000 台灣 450": the Taiwan price is typed in the same line.
+    argument, taiwan_price = split_taiwan_price(argument)
 
     text = argument
 
@@ -511,4 +522,4 @@ def handle_compare(user_key, argument, price_compare):
         if code and code != "TWD":
             text = f"{argument} {code}"
 
-    return price_compare(user_key, text) or "用法：比價 AirPods Pro USD 199"
+    return price_compare(user_key, text, taiwan_price=taiwan_price) or COMPARE_USAGE

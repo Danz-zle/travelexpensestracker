@@ -181,9 +181,9 @@ def format_missing_price_message(item_name, price, currency, converted_twd, cost
 
     lines += [
         "",
-        "❓ 還沒有台灣參考價，無法判斷划不划算。",
-        "知道台灣價的話，輸入例如：",
-        "TWPRICE 999"
+        "❓ 還沒有台灣價，無法判斷划不划算。",
+        "點「🔎 查台灣價」看 momo、蝦皮商城、PChome 等網購價，",
+        "再回覆台灣價，例如：台灣 1490"
     ]
 
     return "\n".join(lines)

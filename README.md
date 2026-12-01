@@ -279,9 +279,15 @@ LISTPRICE
 
 ---
 
-## Quick Taiwan Price Save
+## Taiwan Price Without Preparing (since 1 Dec 2026, Version 2.7)
 
-TWPRICE 7490
+No need to save Taiwan prices before a trip:
+
+* One line: `比價 手帕 JPY 3000 台灣 450` (also `台灣價 450`, `TW 450`, `台灣 NT$450`). The verdict is shown at once and the Taiwan price is saved (add or update) for next time.
+* When a 比價 has no Taiwan price, the reply has a "🔎 查台灣價" link button. It opens BigGo's 購物網 tab for the item name (`https://biggo.com.tw/s/<item>?m=def`), which lists new items from momo, Shopee Mall, PChome, Yahoo and others without second-hand listings. Then reply just `台灣 450` (same as `TWPRICE 450`): the price is saved and the verdict shown straight away.
+* The pending check is kept in memory (state.LAST_PENDING_CHECK); if the server restarts before the reply, the bot asks for the one-line form instead.
+* Link buttons: in replies.py any button whose data starts with https:// is a Telegram url button / LINE uri action. LINE for PC shows no quick-reply buttons.
+* Decided 1 Dec 2026: no automatic Taiwan price lookup. momo has no public product API, Shopee's official API is for sellers (its affiliate API needs an application), and scraping is blocked or paid. The owner's rule is no spending.
 
 ---
 
@@ -469,6 +475,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.7 (1 Dec 2026): 比價 without preparing — "台灣 450" in the same line or as a reply, 🔎 查台灣價 BigGo link button.
 
 Version 2.6 (1 Dec 2026): smarter 比價 — card fee, tax refund estimate (JPY, KRW, THB), 🛒 買了 button, Chinese replies.
 

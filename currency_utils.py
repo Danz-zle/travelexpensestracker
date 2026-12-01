@@ -172,3 +172,44 @@ def convert_to_twd(amount, currency):
         currency,
         "TWD"
     )
+
+
+# "台灣 450", "台灣價 7,490", "TW NT$450" typed after a price check.
+TAIWAN_PRICE_WORDS = r"(?:台灣價?|台湾价?|TW價?|TW)"
+
+TAIWAN_PRICE_SUFFIX = re.compile(
+    r"(?i)\s+" + TAIWAN_PRICE_WORDS + r"\s*[:：]?\s*(?:NT\$|\$)?\s*("
+    + NUMBER_PATTERN + r")\s*元?\s*$"
+)
+
+TAIWAN_PRICE_ONLY = re.compile(
+    r"(?i)^" + TAIWAN_PRICE_WORDS + r"\s*[:：]?\s*(?:NT\$|\$)?\s*("
+    + NUMBER_PATTERN + r")\s*元?$"
+)
+
+
+def number_value(text):
+    return float(text.replace(",", "").replace("\uFF0C", ""))
+
+
+def split_taiwan_price(text):
+    """
+    "手帕 JPY 3000 台灣 450" -> ("手帕 JPY 3000", 450.0)
+    Without a Taiwan price at the end: (text, None).
+    """
+    match = TAIWAN_PRICE_SUFFIX.search(text)
+
+    if not match:
+        return text, None
+
+    return text[:match.start()].strip(), number_value(match.group(1))
+
+
+def taiwan_price_only(text):
+    """ "台灣 450" on its own -> 450.0, otherwise None."""
+    match = TAIWAN_PRICE_ONLY.match(text.strip())
+
+    if not match:
+        return None
+
+    return number_value(match.group(1))

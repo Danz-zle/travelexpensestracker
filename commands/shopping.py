@@ -1,4 +1,5 @@
 import re
+from urllib.parse import quote
 
 from currency_utils import (
     extract_last_number,
@@ -22,9 +23,16 @@ from sheets_api import (
     upsert_taiwan_price_in_sheet
 )
 from replies import Reply
-from state import LAST_PENDING_ITEM
+from state import LAST_PENDING_CHECK, LAST_PENDING_ITEM
 
 BUY_BUTTON_LABEL = "🛒 買了，記一筆"
+SEARCH_BUTTON_LABEL = "🔎 查台灣價"
+
+
+def taiwan_search_url(item_name):
+    """BigGo "購物網" tab (m=def): new items from momo, Shopee Mall,
+    PChome, Yahoo and others, without second-hand listings."""
+    return f"https://biggo.com.tw/s/{quote(normalize_spaces(item_name), safe='')}?m=def"
 
 
 def remove_command(text, command):
@@ -290,6 +298,10 @@ def handle_deleteprice(text):
 
 
 def handle_twprice(user_key, text):
+    """
+    TWPRICE 1490, or just "台灣 1490": saves the Taiwan price of the item
+    from the last price check, then shows the verdict straight away.
+    """
     argument = remove_command(text, "twprice")
     taiwan_price = parse_positive_amount(argument)
 
@@ -297,39 +309,45 @@ def handle_twprice(user_key, text):
 
     if taiwan_price is None:
         return (
-            "Please use / 請使用:\n"
-            "TWPRICE 1490\n\n"
-            "Price must be a positive number.\n"
-            "價格必須是正數。"
+            "請輸入台灣價格，例如：台灣 1490\n"
+            "（價格必須大於 0）"
         )
 
     if not pending_item:
         return (
-            "No pending item found. Please search an item first.\n"
-            "沒有待保存的商品，請先查詢一個商品價格。"
+            "沒有待比價的商品。\n"
+            "請一次輸入，例如：\n"
+            "比價 AirPods Pro JPY 39800 台灣 7490"
         )
 
-    ok, updated_existing = upsert_taiwan_price_in_sheet(
+    ok, _ = upsert_taiwan_price_in_sheet(
         pending_item,
         taiwan_price
     )
 
     if not ok:
         return (
-            "❌ Taiwan price not saved / 台灣價格未儲存\n\n"
-            "Google Sheets did not confirm the save.\n"
-            "Google Sheets 沒有確認，請稍後再試。"
+            "❌ 台灣價未儲存：Google Sheets 沒有確認。\n"
+            "請稍後再傳一次。"
         )
 
     # Saved: the pending item is done, so a later TWPRICE cannot overwrite it.
     LAST_PENDING_ITEM.pop(user_key, None)
+    check = LAST_PENDING_CHECK.pop(user_key, None)
+
+    if check and check["item"] == pending_item:
+        return compare_with_taiwan_price(
+            check["item"],
+            check["price"],
+            check["currency"],
+            taiwan_price,
+            text,
+            "💾 已保存台灣價，下次自動比對"
+        )
 
     return (
-        f"✅ Taiwan price saved / 台灣價格已保存\n\n"
-        f"📦 Item: {pending_item}\n"
-        f"🇹🇼 Taiwan Price: NT${format_money(taiwan_price)}\n\n"
-        f"Now send the item again to evaluate it.\n"
-        f"現在可以重新輸入商品價格進行判斷。"
+        f"✅ 已保存台灣價：{pending_item} NT${format_money(taiwan_price)}\n"
+        "下次比價會自動比對。"
     )
 
 
@@ -353,44 +371,8 @@ def buy_button(item_name, price, currency):
     return [(BUY_BUTTON_LABEL, prefix + name)]
 
 
-def handle_price_compare(user_key, text):
-    item_name, price, currency = parse_message(text)
-
-    if currency is None:
-        return format_currency_required_message()
-
-    if item_name is None:
-        return None
-
-    taiwan_price, matched_item = find_taiwan_price_from_sheet(item_name)
-
-    if taiwan_price is None or taiwan_price <= 0:
-        LAST_PENDING_ITEM[user_key] = item_name
-
-        converted_twd = convert_to_twd(
-            price,
-            currency
-        )
-
-        if converted_twd is None:
-            return (
-                f"❌ 匯率查詢失敗：{item_name} {currency} {format_money(price)}\n"
-                f"請稍後再試，或輸入 RATE {currency}"
-            )
-
-        costs = purchase_costs(price, currency, converted_twd)
-
-        return Reply(
-            format_missing_price_message(
-                item_name,
-                price,
-                currency,
-                converted_twd,
-                costs
-            ),
-            buy_button(item_name, price, currency)
-        )
-
+def compare_with_taiwan_price(item_name, price, currency, taiwan_price,
+                              raw_text, note="", matched_item=None):
     result = evaluate_purchase(
         item_name,
         price,
@@ -405,10 +387,88 @@ def handle_price_compare(user_key, text):
 
     log_price_check_to_sheet(
         result,
-        text
+        raw_text
     )
 
+    text = format_result(result)
+
+    if note:
+        text += "\n\n" + note
+
     return Reply(
-        format_result(result),
+        text,
         buy_button(item_name, price, currency)
+    )
+
+
+def handle_price_compare(user_key, text, taiwan_price=None):
+    """
+    Price check. taiwan_price is set when the user typed it in the same
+    line ("比價 手帕 JPY 3000 台灣 450"); it is saved for next time.
+    """
+    item_name, price, currency = parse_message(text)
+
+    if currency is None:
+        return format_currency_required_message()
+
+    if item_name is None:
+        return None
+
+    if taiwan_price is not None:
+        if taiwan_price <= 0:
+            return "❌ 台灣價必須大於 0"
+
+        ok, _ = upsert_taiwan_price_in_sheet(item_name, taiwan_price)
+
+        LAST_PENDING_ITEM.pop(user_key, None)
+        LAST_PENDING_CHECK.pop(user_key, None)
+
+        if ok:
+            note = "💾 已保存台灣價，下次自動比對"
+        else:
+            note = "⚠️ 台灣價未保存（Google Sheets 沒有確認），這次照你輸入的價格比對"
+
+        return compare_with_taiwan_price(
+            item_name, price, currency, taiwan_price, text, note
+        )
+
+    taiwan_price, matched_item = find_taiwan_price_from_sheet(item_name)
+
+    if taiwan_price is None or taiwan_price <= 0:
+        converted_twd = convert_to_twd(
+            price,
+            currency
+        )
+
+        if converted_twd is None:
+            return (
+                f"❌ 匯率查詢失敗：{item_name} {currency} {format_money(price)}\n"
+                f"請稍後再試，或輸入 RATE {currency}"
+            )
+
+        # Remember the check, so a reply like "台灣 450" finishes it.
+        LAST_PENDING_ITEM[user_key] = item_name
+        LAST_PENDING_CHECK[user_key] = {
+            "item": item_name,
+            "price": price,
+            "currency": currency
+        }
+
+        costs = purchase_costs(price, currency, converted_twd)
+
+        return Reply(
+            format_missing_price_message(
+                item_name,
+                price,
+                currency,
+                converted_twd,
+                costs
+            ),
+            [(SEARCH_BUTTON_LABEL, taiwan_search_url(item_name))]
+            + buy_button(item_name, price, currency)
+        )
+
+    return compare_with_taiwan_price(
+        item_name, price, currency, taiwan_price, text,
+        matched_item=matched_item
     )
