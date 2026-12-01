@@ -86,7 +86,7 @@ def price_lines(currency, original_price, converted_twd, card_fee, card_twd):
         return [f"💴 價格：NT${money_text(original_price)}"]
 
     lines = [
-        f"💴 當地價：{currency} {money_text(original_price)} ≈ NT${money_text(converted_twd)}"
+        f"💴 當地價：{currency} {money_text(original_price)} ≈ NT${money_text(round(converted_twd))}"
     ]
 
     if card_fee:
