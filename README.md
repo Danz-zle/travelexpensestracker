@@ -169,7 +169,7 @@ Spreadsheet: "Travel Expense Tracker". Column order checked against the live she
 |---|---|---|
 | Sheet1 | Timestamp, Item, Currency, Original Price, Converted TWD, Taiwan Price, Difference %, Decision, Raw Message | Log of every price check |
 | TaiwanPrices | item, taiwan_price | Taiwan reference prices |
-| Expenses | timestamp, user_key, trip_name, item, currency, original_price, converted_twd, platform | Expense records |
+| Expenses | timestamp, user_key, trip_name, item, currency, original_price, converted_twd, platform, category | Expense records (category from Dec 2026; older rows blank) |
 | Budget | user_key, trip_name, budget_twd, last_updated | Budget per trip |
 | Trips | user_key, trip_name, is_active, created_at, last_updated | Trips and the active trip |
 
@@ -309,6 +309,8 @@ Every record reply has a "↩️ 取消這筆" button. It sends `UNDO <CUR> <amo
 
 Typed words close to a command (e.g. "recnt 5") are not recorded; the bot suggests the command instead.
 
+Categories: 餐飲, 交通, 住宿, 購物, 娛樂, 其他. The bot guesses one from the item name (categories.py) and saves it in Expenses column I ("category"). Buttons under each record change it (`CAT <category> <CUR> <amount>`). Foreign-currency records also get "🔍 改成比價" (`CMP <CUR> <amount>`), which removes the record and runs a price check instead. Changing a category needs the Apps Script `set_category` action.
+
 The old form still works:
 
 SPENT Lunch MYR 59.9
@@ -436,6 +438,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.4 (1 Dec 2026): expense categories with buttons, 改成比價 button.
 
 Version 2.3 (1 Dec 2026): one-line recording, undo button, 比價 prefix, buttons on Telegram and LINE.
 

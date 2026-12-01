@@ -21,11 +21,13 @@ from currency_utils import (
     normalize_spaces,
     remove_currency_words
 )
+from categories import CATEGORIES, guess_category, label as category_label
 from formatters import is_default_trip
 from replies import Reply
 from sheets_api import (
     SheetsUnavailable,
     delete_expense,
+    set_expense_category,
     get_active_trip,
     get_budget,
     list_expenses,
@@ -141,6 +143,32 @@ def trip_currency(expenses, trip_name):
 # Recording
 # -------------------------
 
+def amount_text(amount, currency, twd=None):
+    if currency == "TWD":
+        return f"NT${money(amount)}"
+
+    if twd is None:
+        return f"{currency} {money(amount)}"
+
+    return f"{currency} {money(amount)} ≈ NT${money(twd)}"
+
+
+def record_buttons(category, currency, amount):
+    """Category choices (except the current one), undo, and 比價 for
+    foreign-currency items."""
+    ref = f"{currency} {money_ref(amount)}"
+    buttons = [
+        (category_label(c), f"CAT {c} {ref}")
+        for c in CATEGORIES if c != category
+    ]
+    buttons.append(("↩️ 取消這筆", f"UNDO {ref}"))
+
+    if currency != "TWD":
+        buttons.append(("🔍 改成比價", f"CMP {ref}"))
+
+    return buttons
+
+
 def record(user_key, platform, trip_name, item, amount, currency, previous_total):
     converted = convert_to_twd(amount, currency)
 
@@ -152,7 +180,9 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
 
     twd = round(converted)
 
-    saved = log_expense(user_key, trip_name, platform, item, currency, amount, twd)
+    category = guess_category(item)
+
+    saved = log_expense(user_key, trip_name, platform, item, currency, amount, twd, category)
 
     if not saved:
         return (
@@ -163,13 +193,14 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
     # The old RECENT numbering no longer matches the list.
     LAST_RECENT_EXPENSES.pop(user_key, None)
 
-    if currency == "TWD":
-        amount_text = f"NT${money(amount)}"
+    if category:
+        category_text = category_label(category)
     else:
-        amount_text = f"{currency} {money(amount)} ≈ NT${money(twd)}"
+        category_text = "未分類（點下方選擇）"
 
     lines = [
-        f"✅ 已記錄：{item} {amount_text}",
+        f"✅ 已記錄：{item} {amount_text(amount, currency, twd)}",
+        f"🏷️ {category_text}",
     ]
 
     total = previous_total + twd
@@ -190,10 +221,7 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
 
     lines.append(summary)
 
-    return Reply(
-        "\n".join(lines),
-        [("↩️ 取消這筆", f"UNDO {currency} {amount}")]
-    )
+    return Reply("\n".join(lines), record_buttons(category, currency, amount))
 
 
 def handle_quick_record(user_key, platform, text):
@@ -283,8 +311,19 @@ def handle_currency_choice(user_key, platform, text):
 # Undo
 # -------------------------
 
+BUTTON_PATTERN = re.compile(
+    r"(?i)^(UNDO|CMP|CAT (?:" + "|".join(CATEGORIES) + r")) ([A-Z]{3}) (\d+(?:\.\d+)?)$"
+)
+
+
 def is_undo_command(text):
     return re.fullmatch(r"(?i)UNDO [A-Z]{3} \d+(\.\d+)?", text.strip()) is not None
+
+
+def is_record_button(text):
+    """Category (CAT 餐飲 JPY 1200) and 改成比價 (CMP JPY 1200) buttons."""
+    match = BUTTON_PATTERN.match(text.strip())
+    return match is not None and not match.group(1).upper().startswith("UNDO")
 
 
 def recorded_recently(timestamp):
@@ -301,44 +340,106 @@ def recorded_recently(timestamp):
     return dt.timedelta(0) <= age <= dt.timedelta(hours=UNDO_WINDOW_HOURS)
 
 
-def handle_undo(user_key, text):
-    _, code, amount_text = text.strip().split()
-    code = code.upper()
-    amount = float(amount_text)
-
+def find_button_target(user_key, code, amount):
+    """
+    The newest expense in the active trip with this currency and amount,
+    recorded in the last 24 hours. Buttons identify their expense this
+    way, so they keep working after the server restarts.
+    """
     trip_name = get_active_trip(user_key)
-    newest = recent_expenses(user_key, trip_name, 5)
 
-    target = None
-
-    for expense in newest:
+    for expense in recent_expenses(user_key, trip_name, 5):
         same_currency = str(expense.get("currency", "")).upper() == code
         same_amount = abs(to_number(expense.get("original_price")) - amount) < 0.005
 
         if same_currency and same_amount and recorded_recently(expense.get("timestamp")):
-            target = expense
-            break
+            return expense
 
-    if target is None:
-        return (
-            "找不到可以取消的這筆花費（可能已經取消過）。\n"
-            "要刪除其他花費，請輸入 RECENT。"
-        )
+    return None
 
+
+NOT_FOUND = (
+    "找不到這筆花費（可能已經取消，或已超過 24 小時）。\n"
+    "要處理其他花費，請輸入 RECENT。"
+)
+
+
+def delete_target(user_key, target):
+    """Returns (ok, deleted_expense)."""
     result = delete_expense(user_key, target.get("row_number"))
 
     LAST_RECENT_EXPENSES.pop(user_key, None)
 
     if not result or result.get("success") is not True:
+        return False, None
+
+    return True, (result.get("deleted_expense") or target)
+
+
+def handle_undo(user_key, text):
+    _, code, amount_text_ = text.strip().split()
+    code = code.upper()
+    amount = float(amount_text_)
+
+    target = find_button_target(user_key, code, amount)
+
+    if target is None:
+        return NOT_FOUND
+
+    ok, deleted = delete_target(user_key, target)
+
+    if not ok:
         return "❌ 取消失敗，沒有刪除任何資料。請輸入 RECENT 確認後再試。"
 
-    deleted = result.get("deleted_expense") or target
     twd = to_number(deleted.get("converted_twd", 0))
 
-    return (
-        f"↩️ 已取消：{deleted.get('item', '')} "
-        f"{code} {money(amount)}（NT${money(twd)}）"
-    )
+    return f"↩️ 已取消：{deleted.get('item', '')} {amount_text(amount, code, twd)}"
+
+
+def handle_record_button(user_key, text, price_compare):
+    match = BUTTON_PATTERN.match(text.strip())
+    action = match.group(1)
+    code = match.group(2).upper()
+    amount = float(match.group(3))
+
+    target = find_button_target(user_key, code, amount)
+
+    if target is None:
+        return NOT_FOUND
+
+    item = target.get("item", "")
+
+    if action.upper().startswith("CAT"):
+        category = action.split()[1]
+
+        if not set_expense_category(user_key, target, category):
+            return (
+                "❌ 分類沒有儲存。\n"
+                "（Google Sheets 沒有確認；如果一直這樣，代表 Apps Script 還沒加上分類功能。）"
+            )
+
+        twd = to_number(target.get("converted_twd", 0))
+
+        return Reply(
+            f"🏷️ 已分類：{item} {amount_text(amount, code, twd)} → {category_label(category)}",
+            [("↩️ 取消這筆", f"UNDO {code} {money_ref(amount)}")]
+        )
+
+    # CMP: the item was a price check, not a purchase.
+    ok, _ = delete_target(user_key, target)
+
+    if not ok:
+        return "❌ 無法取消這筆記帳，沒有做任何變更。請輸入 RECENT 確認後再試。"
+
+    result = price_compare(user_key, f"{item} {code} {money_ref(amount)}")
+
+    return f"↩️ 已取消記帳「{item}」，改為比價：\n\n{result}"
+
+
+def money_ref(amount):
+    """Amount as written in button data: 1200, 59.9."""
+    amount = float(amount)
+    return str(int(amount)) if amount.is_integer() else str(amount)
 
 
 # -------------------------

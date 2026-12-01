@@ -23,6 +23,7 @@ from sheets_api import (
     set_budget,
     to_number
 )
+from categories import guess_category
 from replies import Reply
 from state import (
     LAST_RECENT_EXPENSES,
@@ -268,7 +269,8 @@ def handle_single_spent(user_key, platform, text):
         item_name,
         currency,
         price,
-        rounded_twd
+        rounded_twd,
+        guess_category(item_name)
     )
 
     if not saved:
@@ -289,7 +291,10 @@ def handle_single_spent(user_key, platform, text):
 
     LAST_RECENT_EXPENSES.pop(user_key, None)
 
-    return Reply(reply, [("↩️ 取消這筆", f"UNDO {currency} {price}")])
+    # Imported here: commands.quick imports this module's neighbours.
+    from commands.quick import record_buttons
+
+    return Reply(reply, record_buttons(guess_category(item_name), currency, price))
 
 
 def handle_bulk_spent(user_key, platform, text):
@@ -336,7 +341,8 @@ def handle_bulk_spent(user_key, platform, text):
             item["item"],
             item["currency"],
             item["price"],
-            rounded_twd
+            rounded_twd,
+            guess_category(item["item"])
         )
 
         if not saved:

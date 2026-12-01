@@ -20,8 +20,10 @@ from commands.quick import (
     handle_compare,
     handle_currency_choice,
     handle_quick_record,
+    handle_record_button,
     handle_undo,
     is_currency_choice,
+    is_record_button,
     is_undo_command
 )
 
@@ -192,6 +194,8 @@ def route_text_message(user_key, platform, text):
     # Buttons and the one-line flow (Phase 2).
     if is_undo_command(text):
         return handle_undo(user_key, text)
+    if is_record_button(text):
+        return handle_record_button(user_key, text, handle_price_compare)
     if is_currency_choice(user_key, text):
         return handle_currency_choice(user_key, platform, text)
 

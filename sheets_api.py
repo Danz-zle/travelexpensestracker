@@ -236,9 +236,11 @@ def delete_trips(user_key, trip_names):
 # Expenses
 # -------------------------
 
-def log_expense(user_key, trip_name, platform, item, currency, original_price, converted_twd):
+def log_expense(user_key, trip_name, platform, item, currency, original_price, converted_twd, category=""):
     """
     Returns True only when Google Sheets confirmed the row was saved.
+    category is saved in column I by Apps Script versions that support
+    it; older versions ignore the field.
     """
     result = call_sheets_api({
         "action": "log_expense",
@@ -248,7 +250,27 @@ def log_expense(user_key, trip_name, platform, item, currency, original_price, c
         "item": item,
         "currency": currency,
         "original_price": original_price,
-        "converted_twd": converted_twd
+        "converted_twd": converted_twd,
+        "category": category
+    })
+
+    return is_success(result)
+
+
+def set_expense_category(user_key, expense, category):
+    """
+    Change the category of one saved expense. The Apps Script checks the
+    row still holds the same expense (user, timestamp, item) before
+    writing. Returns True only when it confirms. An Apps Script without
+    the set_category action answers success: false.
+    """
+    result = call_sheets_api({
+        "action": "set_category",
+        "user_key": user_key,
+        "row_number": expense.get("row_number"),
+        "timestamp": expense.get("timestamp"),
+        "item": expense.get("item"),
+        "category": category
     })
 
     return is_success(result)
