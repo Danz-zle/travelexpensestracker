@@ -485,6 +485,8 @@ YUAN
 
 # Current Version
 
+Version 2.10 (2 Dec 2026): MYTRIPS uses the new Apps Script action `trip_totals` (Apps Script Version 9): one call returns every trip's total and budget, instead of two calls per trip. If the deployed Apps Script does not know the action ("Unknown action"), the bot falls back to the old per-trip reads. Do not run Apps Script calls in parallel: tried 2 Dec 2026, calls timed out.
+
 Version 2.9 (1 Dec 2026): all replies short and Chinese-first (RECENT, EXPENSE, BUDGET, STATUS, RATE, NEWTRIP, MYTRIPS, DELETETRIP, DELETEEXPENSE, price database, errors); command names stay English. SPENT uses the same reply and buttons as one-line recording. DELETEEXPENSE and DELETETRIP confirmations have 🗑️ 確定刪除 / 取消 buttons (typing YESDELETE / CONFIRMDELETE / CANCEL still works).
 
 Version 2.8 (1 Dec 2026): trip end — summary, 結束旅程/回家 words, "still on the trip?" after 3 quiet days, 移到日常 button on TWD records during a trip.

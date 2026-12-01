@@ -322,6 +322,49 @@ def calculate_total_expenses(user_key, trip_name):
     return total, expenses
 
 
+def trip_totals(user_key):
+    """
+    Every trip's expense total and budget for one user, in ONE Apps Script
+    call (action trip_totals, Apps Script Version 9). Used by MYTRIPS.
+
+    Returns (totals, budgets): {trip_name: total_twd}, {trip_name: budget}.
+    Returns None when the deployed Apps Script does not know the action yet,
+    so the caller can fall back to one list_expenses + get_budget per trip.
+    Raises SheetsUnavailable when the call fails.
+
+    Do not replace this with parallel calls: several Apps Script calls at
+    once slow it down past the 10 s timeout (seen 2 Dec 2026).
+    """
+    result = call_sheets_api({
+        "action": "trip_totals",
+        "user_key": user_key
+    })
+
+    if result is None:
+        raise SheetsUnavailable("trip_totals")
+
+    if result.get("success") is not True:
+        if result.get("error") == "Unknown action":
+            return None
+
+        raise SheetsUnavailable("trip_totals")
+
+    totals = {
+        str(name): to_number(value)
+        for name, value in (result.get("totals") or {}).items()
+    }
+
+    budgets = {}
+
+    for name, value in (result.get("budgets") or {}).items():
+        try:
+            budgets[str(name)] = float(value)
+        except (TypeError, ValueError):
+            raise SheetsUnavailable("trip_totals: bad budget")
+
+    return totals, budgets
+
+
 # -------------------------
 # Budget
 # -------------------------

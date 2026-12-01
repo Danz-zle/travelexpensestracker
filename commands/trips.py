@@ -16,7 +16,8 @@ from sheets_api import (
     get_budget,
     list_expenses,
     list_trips,
-    set_active_trip
+    set_active_trip,
+    trip_totals
 )
 from state import PENDING_TRIP_DELETE
 
@@ -190,19 +191,28 @@ def handle_mytrips(user_key):
     active_lines = []
     other_lines = []
 
+    # One Apps Script call for every trip's total and budget (Version 9).
+    # Older Apps Script: fall back to two calls per trip (slow).
+    numbers = trip_totals(user_key)
+
     for trip in trips:
         trip_name = trip.get("trip_name", "")
         is_active = str(trip.get("is_active", "")).lower() == "true"
 
-        total, expenses = calculate_total_expenses(
-            user_key,
-            trip_name
-        )
+        if numbers is not None:
+            totals, budgets = numbers
+            total = totals.get(str(trip_name), 0)
+            budget = budgets.get(str(trip_name))
+        else:
+            total, expenses = calculate_total_expenses(
+                user_key,
+                trip_name
+            )
 
-        budget = get_budget(
-            user_key,
-            trip_name
-        )
+            budget = get_budget(
+                user_key,
+                trip_name
+            )
 
         line = f"{bucket_label(trip_name)}  NT${money(total)}"
 
