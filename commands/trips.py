@@ -1,9 +1,12 @@
 import re
 
 from formatters import (
+    bucket_label,
     format_money,
-    is_default_trip
+    is_default_trip,
+    money_text as money
 )
+from replies import Reply
 from commands.reports import trip_summary
 from sheets_api import (
     SheetsUnavailable,
@@ -106,6 +109,12 @@ def parse_trip_names_for_delete(text):
     return trip_names
 
 
+NOT_SWITCHED = (
+    "❌ 未切換：Google Sheets 沒有確認。\n"
+    "目前旅程沒有改變，請稍後再試。"
+)
+
+
 def handle_newtrip(user_key, text):
     trip_name = remove_command(
         text,
@@ -113,12 +122,7 @@ def handle_newtrip(user_key, text):
     )
 
     if not trip_name:
-        return (
-            "Please enter trip name / 請輸入旅程名稱:\n\n"
-            "NEWTRIP Japan Sakura 2027\n"
-            "NEWTRIP Bangkok Food Trip\n"
-            "NEWTRIP Korea Family Trip"
-        )
+        return "請加上旅程名稱，例如：NEWTRIP 北海道 2027"
 
     switched = set_active_trip(
         user_key,
@@ -126,11 +130,7 @@ def handle_newtrip(user_key, text):
     )
 
     if not switched:
-        return (
-            "❌ Trip not switched / 旅程未切換\n\n"
-            "Google Sheets did not confirm the change.\n"
-            "Google Sheets 沒有確認，目前旅程沒有改變，請稍後再試。"
-        )
+        return NOT_SWITCHED
 
     try:
         budget = get_budget(
@@ -141,19 +141,12 @@ def handle_newtrip(user_key, text):
         budget = "unknown"
 
     reply = (
-        "✅ Active trip set / 目前旅程已設定\n\n"
-        f"🧳 Trip / 旅程:\n"
-        f"{trip_name}\n\n"
-        "All SPENT / BUDGET / EXPENSE commands will use this trip.\n"
-        "接下來的 SPENT / BUDGET / EXPENSE 都會記錄在此旅程。"
+        f"✅ 目前旅程：🧳 {trip_name}\n"
+        "之後的記帳都會記在這趟。結束時輸入：結束旅程"
     )
 
     if budget is None:
-        reply += (
-            "\n\n💡 Budget not set yet / 尚未設定預算\n\n"
-            "Suggested / 建議:\n"
-            "BUDGET 30000"
-        )
+        reply += "\n💡 設定預算：BUDGET 30000"
 
     return reply
 
@@ -167,12 +160,6 @@ def end_trip(user_key, trip_name, expenses):
         return False, None
 
     return True, trip_summary(user_key, trip_name, expenses)
-
-
-NOT_SWITCHED = (
-    "❌ 未切換：Google Sheets 沒有確認。\n"
-    "目前旅程沒有改變，請稍後再試。"
-)
 
 
 def handle_usedefault(user_key):
@@ -196,17 +183,14 @@ def handle_mytrips(user_key):
 
     if not trips:
         return (
-            "📂 No expense buckets yet / 尚未建立花費分類\n\n"
-            "Create trip / 建立旅程:\n"
-            "NEWTRIP Japan Sakura 2027\n\n"
-            "Or use daily mode / 或使用日常模式:\n"
-            "USEDEFAULT"
+            "📂 還沒有旅程。\n"
+            "建立旅程：NEWTRIP 北海道 2027"
         )
 
     active_lines = []
     other_lines = []
 
-    for index, trip in enumerate(trips, start=1):
+    for trip in trips:
         trip_name = trip.get("trip_name", "")
         is_active = str(trip.get("is_active", "")).lower() == "true"
 
@@ -220,55 +204,27 @@ def handle_mytrips(user_key):
             trip_name
         )
 
-        if budget is None:
-            budget_text = f"Spent NT${format_money(total)}"
-        else:
+        line = f"{bucket_label(trip_name)}  NT${money(total)}"
+
+        if budget is not None:
             remaining = budget - total
 
             if remaining < 0:
-                budget_text = (
-                    f"Spent NT${format_money(total)} / "
-                    f"Over NT${format_money(abs(remaining))}"
-                )
+                line += f"（超出 NT${money(-remaining)}）"
             else:
-                budget_text = (
-                    f"Spent NT${format_money(total)} / "
-                    f"Remaining NT${format_money(remaining)}"
-                )
-
-        if is_default_trip(trip_name):
-            name_line = "🏠 Default / Daily"
-        else:
-            name_line = f"🧳 {trip_name}"
-
-        trip_line = (
-            f"{index}. {name_line}\n"
-            f"   {budget_text}"
-        )
+                line += f"（剩 NT${money(remaining)}）"
 
         if is_active:
-            active_lines.append(trip_line)
+            active_lines.append("▶️ " + line + "　← 目前")
         else:
-            other_lines.append(trip_line)
+            other_lines.append("・" + line)
 
-    message = "📂 Expense Buckets / 花費分類\n\n"
-
-    if active_lines:
-        message += "🟢 Active Bucket\n目前使用\n\n"
-        message += "\n".join(active_lines)
-
-    if other_lines:
-        message += "\n\n⚪ Other Buckets\n其他分類\n\n"
-        message += "\n".join(other_lines)
+    message = "📂 我的旅程\n\n" + "\n".join(active_lines + other_lines)
 
     message += (
-        "\n\n────────────────\n\n"
-        "Create or switch trip / 建立或切換旅程:\n"
-        "NEWTRIP Japan Sakura 2027\n\n"
-        "Daily mode / 日常模式:\n"
-        "USEDEFAULT\n\n"
-        "Delete trip / 刪除旅程:\n"
-        "DELETETRIP Japan Sakura 2027"
+        "\n\n切換或建立：NEWTRIP 名稱\n"
+        "結束旅程：結束旅程\n"
+        "刪除：DELETETRIP 名稱"
     )
 
     return message
@@ -279,15 +235,8 @@ def handle_deletetrip(user_key, text):
 
     if not trip_names:
         return (
-            "Please enter trip name to delete / 請輸入要刪除的旅程名稱:\n\n"
-            "Single / 單筆:\n"
-            "DELETETRIP Japan Sakura 2027\n\n"
-            "Bulk / 批量:\n"
-            "DELETETRIP\n"
-            "Japan Sakura 2027\n"
-            "Bangkok Food Trip\n\n"
-            "Default cannot be deleted.\n"
-            "Default 無法刪除。"
+            "請加上要刪除的旅程名稱，例如：DELETETRIP 北海道 2027\n"
+            "（一次刪多個：每行一個名稱；日常無法刪除）"
         )
 
     valid_names = []
@@ -300,12 +249,7 @@ def handle_deletetrip(user_key, text):
             valid_names.append(trip_name)
 
     if not valid_names:
-        return (
-            "⚠️ No trips can be deleted.\n"
-            "沒有可刪除的旅程。\n\n"
-            "Default cannot be deleted.\n"
-            "Default 無法刪除。"
-        )
+        return "⚠️ 沒有可刪除的旅程（日常無法刪除）。"
 
     PENDING_TRIP_DELETE[user_key] = valid_names
 
@@ -317,42 +261,25 @@ def handle_deletetrip(user_key, text):
         )
 
     message = (
-        "⚠️ Confirm trip deletion\n"
-        "確認刪除旅程\n\n"
-        "Trips to delete / 即將刪除:\n"
+        "⚠️ 確定刪除以下旅程？\n"
         + "\n".join(lines) +
-        "\n\nThis will also delete:\n"
-        "• Trip record\n"
-        "• Budget\n"
-        "• All expenses under these trips\n\n"
-        "這也會刪除:\n"
-        "• 旅程資料\n"
-        "• 預算\n"
-        "• 這些旅程下的所有花費\n\n"
-        "Reply / 回覆:\n"
-        "CONFIRMDELETE\n\n"
-        "Cancel / 取消:\n"
-        "CANCEL"
+        "\n\n會一起刪除：旅程、預算、以及這些旅程的所有花費。無法復原。"
     )
 
     if skipped_names:
-        message += (
-            "\n\nSkipped / 已略過:\n"
-            + "\n".join(skipped_names) +
-            "\n(Default cannot be deleted)"
-        )
+        message += "\n\n已略過（日常無法刪除）：" + "、".join(skipped_names)
 
-    return message
+    return Reply(
+        message,
+        [("🗑️ 確定刪除", "CONFIRMDELETE"), ("取消", "CANCEL")]
+    )
 
 
 def handle_confirm_delete_trip(user_key):
     trip_names = PENDING_TRIP_DELETE.get(user_key)
 
     if not trip_names:
-        return (
-            "No pending trip deletion found.\n"
-            "目前沒有等待確認的旅程刪除。"
-        )
+        return "目前沒有等待確認的旅程刪除。"
 
     PENDING_TRIP_DELETE.pop(
         user_key,
@@ -366,9 +293,8 @@ def handle_confirm_delete_trip(user_key):
 
     if not result or result.get("success") is not True:
         return (
-            "❌ Trip deletion not confirmed / 旅程刪除未確認\n\n"
-            "Google Sheets did not confirm the deletion.\n"
-            "Google Sheets 沒有確認刪除。請輸入 MYTRIPS 查看目前狀態，再決定是否重試。"
+            "❌ 旅程刪除未確認：Google Sheets 沒有回覆成功。\n"
+            "請輸入 MYTRIPS 查看目前狀態，再決定是否重試。"
         )
 
     deleted_trips = result.get("deleted_trips", [])
@@ -377,19 +303,14 @@ def handle_confirm_delete_trip(user_key):
     skipped_trips = result.get("skipped_trips", [])
 
     reply = (
-        "✅ Trip deletion completed / 旅程刪除完成\n\n"
-        f"Deleted trips / 已刪除旅程: {len(deleted_trips)}\n"
-        f"Deleted expenses / 已刪除花費: {deleted_expenses}\n"
-        f"Deleted budgets / 已刪除預算: {deleted_budgets}\n\n"
-        "Active bucket switched to:\n"
-        "🏠 Default / Daily"
+        f"🗑️ 已刪除 {len(deleted_trips)} 個旅程"
+        f"（{deleted_expenses} 筆花費、{deleted_budgets} 個預算）"
     )
 
     if deleted_trips:
-        reply += (
-            "\n\nDeleted / 已刪除:\n"
-            + "\n".join(str(name) for name in deleted_trips)
-        )
+        reply += "：" + "、".join(str(name) for name in deleted_trips)
+
+    reply += "\n🏠 已回到日常模式"
 
     if skipped_trips:
         skipped_lines = []
@@ -399,10 +320,7 @@ def handle_confirm_delete_trip(user_key):
                 f"{item.get('trip_name')} - {item.get('reason')}"
             )
 
-        reply += (
-            "\n\nSkipped / 已略過:\n"
-            + "\n".join(skipped_lines)
-        )
+        reply += "\n\n已略過：\n" + "\n".join(skipped_lines)
 
     return reply
 
@@ -414,24 +332,13 @@ def handle_cancel_trip_delete(user_key):
             None
         )
 
-        return (
-            "✅ Cancelled / 已取消\n\n"
-            "Pending trip deletion has been cancelled.\n"
-            "待確認的旅程刪除已取消。"
-        )
+        return "✅ 已取消，沒有刪除任何旅程。"
 
     return None
 
 
 def handle_resettrip():
     return (
-        "⚠️ RESETTRIP is disabled / RESETTRIP 已停用\n\n"
-        "To protect your travel history, trip deletion is disabled.\n"
-        "為避免誤刪歷史旅程資料，目前不支援清除旅程。\n\n"
-        "Delete a specific trip / 刪除指定旅程:\n"
-        "DELETETRIP Japan Sakura 2027\n\n"
-        "Use daily mode / 使用日常模式:\n"
-        "USEDEFAULT\n\n"
-        "View buckets / 查看分類:\n"
-        "MYTRIPS"
+        "⚠️ RESETTRIP 已停用，以免誤刪歷史資料。\n"
+        "刪除指定旅程：DELETETRIP 名稱｜查看旅程：MYTRIPS"
     )

@@ -14,34 +14,26 @@ def is_default_trip(trip_name):
 
 def bucket_label(trip_name):
     if is_default_trip(trip_name):
-        return "🏠 Mode: Default / Daily\n日常模式"
+        return "🏠 日常"
 
-    return f"🧳 Trip: {trip_name}"
+    return f"🧳 {trip_name}"
 
 
 def format_budget_block(budget, total):
     if budget is None:
-        return (
-            f"Spent / 已花費: NT${format_money(total)}\n\n"
-            "⚠️ No budget set / 尚未設定預算\n\n"
-            "Recommended / 建議:\n"
-            "BUDGET 30000"
-        )
+        return f"已花費 NT${money_text(total)}（尚未設定預算：BUDGET 30000）"
 
     remaining = budget - total
 
     if remaining < 0:
         return (
-            f"Budget / 預算: NT${format_money(budget)}\n"
-            f"Spent / 已花費: NT${format_money(total)}\n\n"
-            "🚨 OVER BUDGET / 已超出預算\n\n"
-            f"Exceeded by / 超出: NT${format_money(abs(remaining))}"
+            f"預算 NT${money_text(budget)}｜已花費 NT${money_text(total)}\n"
+            f"🚨 超出預算 NT${money_text(-remaining)}"
         )
 
     return (
-        f"Budget / 預算: NT${format_money(budget)}\n"
-        f"Spent / 已花費: NT${format_money(total)}\n\n"
-        f"✅ Remaining / 剩餘: NT${format_money(remaining)}"
+        f"預算 NT${money_text(budget)}｜已花費 NT${money_text(total)}\n"
+        f"✅ 剩餘 NT${money_text(remaining)}"
     )
 
 
@@ -154,14 +146,12 @@ def format_result(result):
 
 def format_currency_required_message():
     return (
-        "❌ 未偵測到幣別 / Currency not detected\n\n"
-        "比價時請加上幣別，例如：\n"
+        "❓ 比價需要幣別，例如：\n"
         "比價 AirPods Pro USD 199\n"
-        "比價 GU 外套 JPY 23999\n"
-        "比價 小米行動電源 CNY 129\n\n"
-        "支援 / Supported:\n"
-        "TWD, JPY, USD, EUR, KRW, HKD, SGD, MYR, THB, VND, PHP, KHR, CNY\n\n"
-        "¥ 會被視為日幣。中國請用 CNY / RMB / 人民幣。"
+        "比價 GU 外套 JPY 2990\n"
+        "（旅程中可省略幣別）\n\n"
+        f"支援：{supported_currency_text()}\n"
+        "¥ 視為日幣；人民幣請用 CNY / RMB。"
     )
 
 

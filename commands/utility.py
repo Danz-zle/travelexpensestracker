@@ -113,18 +113,11 @@ def handle_status(user_key):
     )
 
     return (
-        "📊 Travel Expense Tracker Status\n"
-        "目前狀態\n\n"
-        "📂 Active Bucket / 目前花費分類\n"
-        f"{bucket_label(trip_name)}\n\n"
-        "🛍️ Smart Shopping / 智慧比價\n"
-        f"Taiwan DB items / 台灣價格資料庫: {len(items)}\n\n"
-        "💸 Expense Tracking / 旅費記帳\n"
+        f"📊 目前：{bucket_label(trip_name)}\n"
         f"{format_budget_block(budget, total)}\n\n"
-        "────────────────\n\n"
-        "🌍 Supported currencies / 支援幣別:\n"
-        f"{supported_currency_text()}\n\n"
-        "📖 Type HELP for guide / 輸入 HELP 查看說明"
+        f"🛍️ 已存台灣價：{len(items)} 項\n"
+        f"💱 支援幣別：{supported_currency_text()}\n\n"
+        "📖 全部指令：HELP"
     )
 
 
@@ -133,22 +126,12 @@ def handle_rate(text):
 
     if not target_currency:
         return (
-            "Please use / 請使用:\n"
-            "RATE JPY\n"
-            "RATE USD\n"
-            "RATE MYR\n"
-            "RATE CNY\n\n"
-            "Supported / 支援:\n"
-            "TWD, JPY, USD, EUR, KRW, HKD, SGD, MYR, THB, VND, PHP, KHR, CNY"
+            "用法：RATE JPY\n"
+            f"支援：{supported_currency_text()}"
         )
 
     if target_currency == "TWD":
-        return (
-            "💱 Current Rate Reference\n"
-            "目前匯率參考\n\n"
-            "NT$1 = TWD 1\n"
-            "TWD 1000 = NT$1000"
-        )
+        return "💱 NT$1 = TWD 1"
 
     one_twd_to_target = convert_currency(
         1,
@@ -163,11 +146,10 @@ def handle_rate(text):
     )
 
     if one_twd_to_target is None or thousand_target_to_twd is None:
-        return "❌ Currency rate lookup failed."
+        return "❌ 匯率查詢失敗，請稍後再試。"
 
     return (
-        "💱 Current Rate Reference\n"
-        "目前匯率參考\n\n"
+        "💱 目前匯率參考\n"
         f"NT$1 ≈ {target_currency} {format_money(one_twd_to_target)}\n"
-        f"{target_currency} 1000 ≈ NT${format_money(thousand_target_to_twd)}"
+        f"{target_currency} 1,000 ≈ NT${format_money(thousand_target_to_twd)}"
     )

@@ -75,14 +75,12 @@ menu.start()
 
 SHEETS_UNAVAILABLE_REPLY = (
     "⚠️ 暫時無法連線 Google Sheets\n"
-    "無法讀取資料，這次沒有做任何變更。請一分鐘後再試。\n"
-    "(Google Sheets is not responding. Nothing was changed.)"
+    "無法讀取資料，這次沒有做任何變更。請一分鐘後再試。"
 )
 
 UNEXPECTED_ERROR_REPLY = (
     "❌ 發生錯誤\n"
-    "重傳之前，請先用 RECENT 確認上一個動作是否已儲存。\n"
-    "(Something went wrong. Check RECENT before sending again.)"
+    "重傳之前，請先用 RECENT 確認上一個動作是否已儲存。"
 )
 
 

@@ -485,6 +485,8 @@ YUAN
 
 # Current Version
 
+Version 2.9 (1 Dec 2026): all replies short and Chinese-first (RECENT, EXPENSE, BUDGET, STATUS, RATE, NEWTRIP, MYTRIPS, DELETETRIP, DELETEEXPENSE, price database, errors); command names stay English. SPENT uses the same reply and buttons as one-line recording. DELETEEXPENSE and DELETETRIP confirmations have 🗑️ 確定刪除 / 取消 buttons (typing YESDELETE / CONFIRMDELETE / CANCEL still works).
+
 Version 2.8 (1 Dec 2026): trip end — summary, 結束旅程/回家 words, "still on the trip?" after 3 quiet days, 移到日常 button on TWD records during a trip.
 
 Version 2.7 (1 Dec 2026): 比價 without preparing — "台灣 450" in the same line or as a reply, 🔎 查台灣價 BigGo link button.
