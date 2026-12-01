@@ -7,6 +7,7 @@ from flask import Flask, request, jsonify
 from command_aliases import normalize_command_text
 from config import LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, TELEGRAM_BASE_URL
 from sheets_api import SheetsUnavailable
+import telegram_security
 
 from commands.utility import *
 from commands.shopping import *
@@ -14,6 +15,10 @@ from commands.trips import *
 from commands.expenses import *
 
 app = Flask(__name__)
+
+# Ask Telegram to sign its webhook calls. Never raises; if it fails,
+# the webhook keeps working without the check.
+telegram_security.register_secret_with_telegram()
 
 SHEETS_UNAVAILABLE_REPLY = (
     "⚠️ Google Sheets is not responding / 暫時無法連線 Google Sheets\n\n"
@@ -144,6 +149,9 @@ def home():
 
 @app.route("/webhook", methods=["POST"])
 def telegram_webhook():
+    if not telegram_security.is_request_from_telegram(request.headers):
+        return jsonify({"error": "Forbidden"}), 403
+
     update = request.get_json(silent=True) or {}
     message = update.get("message")
     if not message:
