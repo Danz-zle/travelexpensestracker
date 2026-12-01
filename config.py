@@ -8,9 +8,9 @@ LINE_CHANNEL_ACCESS_TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN")
 
 TELEGRAM_BASE_URL = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}"
 
-# Create and show the LINE rich menu (menu.py). Off until the owner has
-# approved the menu picture (static/line_menu.png).
-LINE_RICH_MENU_ENABLED = False
+# Create and show the LINE rich menu (menu.py). Picture approved by the
+# owner on 1 Dec 2026 (static/line_menu.png).
+LINE_RICH_MENU_ENABLED = True
 
 SUPPORTED_CURRENCIES = {
     "TWD": ["twd", "ntd", "nt$", "nt", "台幣", "新台幣"],
