@@ -7,6 +7,8 @@ One-line recording, one-tap undo and price checks with 比價.
   foreign expense yet the bot asks once with currency buttons.
 - Every record reply has a "↩️ 取消這筆" button (data "UNDO <CUR> <amount>").
 - "比價 AJ shoes 8999" runs a price check (trip currency if none typed).
+- The price check's "🛒 買了，記一筆" button (data "BUY <CUR> <amount> <item>")
+  records the item as an expense in the active trip.
 """
 
 import datetime as dt
@@ -23,7 +25,7 @@ from currency_utils import (
 )
 from categories import CATEGORIES, guess_category, label as category_label
 from formatters import is_default_trip
-from replies import Reply
+from replies import Reply, as_reply
 from sheets_api import (
     SheetsUnavailable,
     delete_expense,
@@ -433,9 +435,39 @@ def handle_record_button(user_key, text, price_compare):
     if not ok:
         return "❌ 無法取消這筆記帳，沒有做任何變更。請輸入 RECENT 確認後再試。"
 
-    result = price_compare(user_key, f"{item} {code} {money_ref(amount)}")
+    result = as_reply(price_compare(user_key, f"{item} {code} {money_ref(amount)}"))
 
-    return f"↩️ 已取消記帳「{item}」，改為比價：\n\n{result}"
+    return Reply(
+        f"↩️ 已取消記帳「{item}」，改為比價：\n\n{result.text}",
+        result.buttons
+    )
+
+
+# -------------------------
+# 🛒 買了 (from a price check)
+# -------------------------
+
+BUY_PATTERN = re.compile(r"(?i)^BUY ([A-Z]{3}) (\d+(?:\.\d+)?) (.+)$")
+
+
+def is_buy_button(text):
+    return BUY_PATTERN.match(text.strip()) is not None
+
+
+def handle_buy(user_key, platform, text):
+    match = BUY_PATTERN.match(text.strip())
+    code = match.group(1).upper()
+    amount = float(match.group(2))
+    item = normalize_spaces(match.group(3))
+
+    if code not in SUPPORTED_CURRENCIES or amount <= 0 or not item:
+        return "❌ 無法記錄這筆，請直接輸入，例如：拉麵 1200"
+
+    trip_name = get_active_trip(user_key)
+    expenses = list_expenses(user_key, trip_name)
+    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+
+    return record(user_key, platform, trip_name, item, amount, code, previous_total)
 
 
 def money_ref(amount):

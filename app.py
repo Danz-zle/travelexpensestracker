@@ -23,6 +23,8 @@ from commands.quick import (
     handle_currency_choice,
     handle_quick_record,
     handle_record_button,
+    handle_buy,
+    is_buy_button,
     handle_undo,
     is_currency_choice,
     is_record_button,
@@ -208,6 +210,8 @@ def route_text_message(user_key, platform, text):
         return handle_undo(user_key, text)
     if is_record_button(text):
         return handle_record_button(user_key, text, handle_price_compare)
+    if is_buy_button(text):
+        return handle_buy(user_key, platform, text)
     if is_currency_choice(user_key, text):
         return handle_currency_choice(user_key, platform, text)
 

@@ -18,6 +18,8 @@ Features:
 * Currency conversion
 * Taiwan price database
 * BUY / NORMAL / DON'T BUY recommendations
+* Real cost: 1.5% card fee and estimated tourist tax refund (Japan, Korea, Thailand)
+* "🛒 買了" button records the item as an expense
 * Multi-currency support
 
 ### Module B – Expense Tracking
@@ -225,11 +227,23 @@ During a trip the currency can be left out: 比價 AJ 球鞋 8999
 
 A message without 比價 is recorded as an expense (since 1 Dec 2026).
 
-Result:
+Result (since 1 Dec 2026, Version 2.6):
 
-* Converted TWD
-* Taiwan Price
-* BUY / NORMAL / DON'T BUY
+* Local price and converted TWD
+* 刷卡實付: converted TWD + 1.5% overseas card fee (Taiwan cards: about 1% card network + 0.5% bank fee). Not added for TWD prices.
+* Taiwan price and the difference
+* Verdict, based on the card price (the refund is not guaranteed): 划算 (BUY, 15% or more cheaper), 價差不大 (NORMAL, up to 10% dearer), 不划算 (DON'T BUY)
+* Estimated tourist tax refund, with its own verdict, when the currency has a rule in evaluator.py `TAX_REFUND`:
+
+| Currency | Country | Refund used | Minimum (tax included, one shop, one day) | Notes |
+|---|---|---|---|---|
+| JPY | Japan | 10/110 of price (up to about 9%) | ¥5,500 (= ¥5,000 before tax) | Since 1 Nov 2026 you pay full price and claim the tax at customs when leaving Japan |
+| KRW | Korea | about 6% | ₩15,000 | 10% VAT, about 5–8% back after operator fees; some shops deduct it at the till |
+| THB | Thailand | about 5% | ฿2,000 | 7% VAT, about 4–6% back after fees; ฿5,000 total per trip |
+
+  Below the minimum the reply shows the threshold instead. Rates are estimates checked in December 2026; update `TAX_REFUND` if the rules change.
+* Button "🛒 買了，記一筆" (data `BUY <CUR> <amount> <item>`, item shortened to fit 64 bytes) records the item as an expense in the active trip, with the usual category and undo buttons. It is also offered when there is no Taiwan price yet.
+* Price-check logs in the "Log" sheet keep the same columns; "decision" and "difference_percent" now use the card price.
 
 ---
 
@@ -342,6 +356,7 @@ BUDGET 30000
 * Telegram: a six-button keyboard (📊 今天 · 🧳 本趟 · 📅 本月 · 🧾 最近 · 🔍 比價 · 📖 說明) stays in place of the normal keyboard, and "/" shows /today, /trip, /month, /recent, /help.
 * LINE: a rich menu (static/line_menu.png, drawn by static/make_line_menu.py) with the same six buttons. The bot creates it and sets it as the default on start-up when `LINE_RICH_MENU_ENABLED = True` in config.py. To remove it, delete "travel-menu-v1" in the LINE Official Account Manager or set the flag to False and delete it with the Messaging API.
 * Every button sends a plain word (今天, 本趟, 本月, 最近, 比價, 說明), so typing the word works too.
+* LINE for PC (Mac, Windows, Chrome) does not show rich menus or quick-reply buttons; this is a LINE limitation. On desktop LINE, type the words instead. Decided 1 Dec 2026 not to build a desktop-only menu.
 
 ## Spending Reports (since 1 Dec 2026)
 
@@ -454,6 +469,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.6 (1 Dec 2026): smarter 比價 — card fee, tax refund estimate (JPY, KRW, THB), 🛒 買了 button, Chinese replies.
 
 Version 2.5 (1 Dec 2026): 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟 reports by category.
 

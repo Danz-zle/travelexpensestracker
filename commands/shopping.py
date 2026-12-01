@@ -6,7 +6,7 @@ from currency_utils import (
     parse_message,
     convert_to_twd
 )
-from evaluator import evaluate_purchase
+from evaluator import evaluate_purchase, purchase_costs
 from formatters import (
     format_currency_required_message,
     format_missing_price_message,
@@ -21,7 +21,10 @@ from sheets_api import (
     to_number,
     upsert_taiwan_price_in_sheet
 )
+from replies import Reply
 from state import LAST_PENDING_ITEM
+
+BUY_BUTTON_LABEL = "🛒 買了，記一筆"
 
 
 def remove_command(text, command):
@@ -330,6 +333,26 @@ def handle_twprice(user_key, text):
     )
 
 
+def buy_button(item_name, price, currency):
+    """
+    "🛒 買了，記一筆" button. Its data is "BUY <CUR> <amount> <item>",
+    shortened to fit the 64-byte button limit, so it keeps working
+    even if the server restarts before it is tapped.
+    """
+    price = float(price)
+    amount = str(int(price)) if price.is_integer() else str(price)
+    prefix = f"BUY {str(currency).upper()} {amount} "
+    name = normalize_spaces(item_name)
+
+    while name and len((prefix + name).encode("utf-8")) > 64:
+        name = name[:-1].rstrip()
+
+    if not name:
+        return []
+
+    return [(BUY_BUTTON_LABEL, prefix + name)]
+
+
 def handle_price_compare(user_key, text):
     item_name, price, currency = parse_message(text)
 
@@ -351,18 +374,21 @@ def handle_price_compare(user_key, text):
 
         if converted_twd is None:
             return (
-                f"❌ Taiwan price not found.\n\n"
-                f"📦 Item: {item_name}\n"
-                f"💰 Original: {currency} {format_money(price)}\n\n"
-                f"Currency conversion failed.\n\n"
-                f"Try:\nRATE {currency}"
+                f"❌ 匯率查詢失敗：{item_name} {currency} {format_money(price)}\n"
+                f"請稍後再試，或輸入 RATE {currency}"
             )
 
-        return format_missing_price_message(
-            item_name,
-            price,
-            currency,
-            converted_twd
+        costs = purchase_costs(price, currency, converted_twd)
+
+        return Reply(
+            format_missing_price_message(
+                item_name,
+                price,
+                currency,
+                converted_twd,
+                costs
+            ),
+            buy_button(item_name, price, currency)
         )
 
     result = evaluate_purchase(
@@ -372,12 +398,17 @@ def handle_price_compare(user_key, text):
         taiwan_price
     )
 
-    if "error" not in result:
-        result["matched_item"] = matched_item
+    if "error" in result:
+        return format_result(result)
+
+    result["matched_item"] = matched_item
 
     log_price_check_to_sheet(
         result,
         text
     )
 
-    return format_result(result)
+    return Reply(
+        format_result(result),
+        buy_button(item_name, price, currency)
+    )
