@@ -2,6 +2,8 @@ import hmac
 import base64
 import hashlib
 import requests
+from collections import OrderedDict
+
 from flask import Flask, request, jsonify
 
 from command_aliases import normalize_command_text
@@ -37,6 +39,29 @@ from commands.quick import (
 )
 
 app = Flask(__name__)
+
+# Webhook events already handled, newest last. LINE (with webhook
+# redelivery on) and Telegram may send the same event again when the
+# bot was slow to answer, e.g. while waking up; it must not be recorded
+# twice. Kept in memory: after a restart nothing was half-handled.
+SEEN_EVENTS = OrderedDict()
+SEEN_EVENTS_MAX = 1000
+
+
+def already_handled(event_key):
+    """True if this event was seen before; otherwise remembers it."""
+    if not event_key:
+        return False
+
+    if event_key in SEEN_EVENTS:
+        return True
+
+    SEEN_EVENTS[event_key] = True
+
+    if len(SEEN_EVENTS) > SEEN_EVENTS_MAX:
+        SEEN_EVENTS.popitem(last=False)
+
+    return False
 
 # Ask Telegram to sign its webhook calls. Never raises; if it fails,
 # the webhook keeps working without the check.
@@ -252,6 +277,11 @@ def telegram_webhook():
 
     update = request.get_json(silent=True) or {}
 
+    update_id = update.get("update_id")
+
+    if update_id is not None and already_handled(f"telegram:{update_id}"):
+        return jsonify({"ok": True})
+
     callback = update.get("callback_query")
 
     if callback:
@@ -286,6 +316,9 @@ def line_webhook():
     payload = request.get_json(silent=True) or {}
 
     for event in payload.get("events", []):
+        if already_handled(event.get("webhookEventId")):
+            continue
+
         user_id = event.get("source", {}).get("userId", "unknown")
 
         if event.get("type") == "postback":

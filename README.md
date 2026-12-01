@@ -188,6 +188,7 @@ The Apps Script bound to this spreadsheet (Extensions → Apps Script, file Code
 * Price checks show "比對項目" when the saved item that matched is not exactly the name you typed, because the price lookup matches names loosely.
 * Amounts with thousands separators (`12,000`, `1,234.56`) are read correctly. Negative amounts and zero prices are refused.
 * Exchange-rate lookups give up after 8 seconds and the bot says the conversion failed. Nothing is recorded.
+* Messages sent while the server is asleep: Telegram re-sends them by itself. LINE re-sends them only when "Webhook redelivery" is on (LINE Developers Console > Messaging API tab). Without it, a LINE message that wakes the server can be lost (seen 1 Dec 2026 16:01). Each LINE event (`webhookEventId`) and Telegram update (`update_id`) is handled once, so a re-sent message is never recorded twice (last 1000 kept in memory, app.SEEN_EVENTS).
 
 # Security
 
