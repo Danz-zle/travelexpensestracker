@@ -2,9 +2,9 @@
 One-line recording, one-tap undo and price checks with 比價.
 
 - "拉麵 1200" records an expense. No SPENT keyword is needed.
-- If no currency is typed, the trip's currency is used: the foreign
-  currency used most in this trip. In Daily mode it is TWD. On a new
-  trip the bot asks once with currency buttons.
+- If no currency is typed: Daily mode uses TWD; a trip uses the
+  currency of its most recent foreign expense. On a trip with no
+  foreign expense yet the bot asks once with currency buttons.
 - Every record reply has a "↩️ 取消這筆" button (data "UNDO <CUR> <amount>").
 - "比價 AJ shoes 8999" runs a price check (trip currency if none typed).
 """
@@ -118,23 +118,21 @@ def looks_like_command(item):
 
 def trip_currency(expenses, trip_name):
     """
-    The foreign currency used most in this trip.
-    Daily mode defaults to TWD. A trip with no foreign expense yet has
-    no currency (the bot will ask).
+    Currency used when none is typed.
+    - Daily mode: always TWD.
+    - A trip: the foreign currency of the most recent foreign expense,
+      so it follows you from country to country. TWD expenses (flights,
+      hotels paid at home) do not change it.
+    - A trip with no foreign expense yet: None (the bot asks once).
     """
-    counts = {}
+    if is_default_trip(trip_name):
+        return "TWD"
 
-    for expense in expenses:
+    for expense in reversed(expenses):
         code = str(expense.get("currency", "")).upper()
 
         if code and code != "TWD" and code in SUPPORTED_CURRENCIES:
-            counts[code] = counts.get(code, 0) + 1
-
-    if counts:
-        return max(counts, key=counts.get)
-
-    if is_default_trip(trip_name):
-        return "TWD"
+            return code
 
     return None
 

@@ -303,7 +303,7 @@ Just type the item and amount (since 1 Dec 2026):
 
 拉麵 JPY 1200
 
-Currency when none is typed: the foreign currency used most in the active trip; TWD in Daily mode. On a trip with no foreign expense yet, the bot asks once with currency buttons.
+Currency when none is typed: Daily mode always uses TWD. A trip uses the currency of its most recent foreign expense, so it follows you from country to country (TWD expenses do not change it). On a trip with no foreign expense yet, the bot asks once with currency buttons. Typing a currency always overrides.
 
 Every record reply has a "↩️ 取消這筆" button. It sends `UNDO <CUR> <amount>`, which deletes the newest matching expense in the active trip recorded in the last 24 hours.
 
