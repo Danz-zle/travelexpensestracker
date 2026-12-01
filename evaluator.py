@@ -3,6 +3,11 @@ from exchange import convert_currency
 
 def evaluate_purchase(item_name, original_price, currency, taiwan_price):
 
+    if not taiwan_price or taiwan_price <= 0:
+        return {
+            "error": "Taiwan price must be above zero / 台灣參考價必須大於 0"
+        }
+
     converted = convert_currency(
         original_price,
         currency,

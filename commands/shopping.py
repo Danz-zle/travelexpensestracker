@@ -1,3 +1,5 @@
+import re
+
 from currency_utils import (
     extract_last_number,
     normalize_spaces,
@@ -16,14 +18,13 @@ from sheets_api import (
     find_taiwan_price_from_sheet,
     list_taiwan_prices_from_sheet,
     log_price_check_to_sheet,
-    save_taiwan_price_to_sheet,
-    update_taiwan_price_in_sheet
+    to_number,
+    upsert_taiwan_price_in_sheet
 )
 from state import LAST_PENDING_ITEM
 
 
 def remove_command(text, command):
-    import re
     return re.sub(
         r"(?i)^" + re.escape(command),
         "",
@@ -56,49 +57,58 @@ def is_deleteprice_command(text):
     return text.lower().startswith("deleteprice")
 
 
-def parse_twprice(text):
-    import re
+def parse_positive_amount(text):
+    """
+    Last number in the text, understanding 7,490 and 1,234.56.
+    Returns None for no number, zero or a negative number.
+    """
+    value, _ = extract_last_number(text)
 
-    numbers = re.findall(
-        r"\d+(?:\.\d+)?",
-        text
-    )
-
-    if not numbers:
+    if value is None or value <= 0:
         return None
 
-    value = numbers[-1]
-
-    return float(value) if "." in value else int(value)
+    return value
 
 
 def parse_price_line(line):
+    """
+    Accepts "AirPods Pro 7490", "AirPods Pro, 7490" and "Sony 10,990".
+    """
     line = line.strip()
 
     if not line:
         return None, None
 
-    line = line.replace(",", " ")
-
     price, item_text = extract_last_number(line)
 
-    item_name = normalize_spaces(item_text)
+    if price is None or price <= 0:
+        return None, None
 
-    if price is None or item_name == "":
+    # Remove the separator comma left between item and price.
+    item_name = normalize_spaces(item_text).rstrip(",，").strip()
+
+    if item_name == "":
         return None, None
 
     return item_name, price
 
 
 def parse_items_with_prices(text, command):
+    """
+    Returns (valid_items, invalid_lines).
+    """
     cleaned = remove_command(text, command)
 
     if not cleaned:
-        return []
+        return [], []
 
     results = []
+    invalid = []
 
     for line in cleaned.splitlines():
+        if not line.strip():
+            continue
+
         item_name, taiwan_price = parse_price_line(line)
 
         if item_name and taiwan_price:
@@ -106,8 +116,10 @@ def parse_items_with_prices(text, command):
                 "item": item_name,
                 "taiwan_price": taiwan_price
             })
+        else:
+            invalid.append(line.strip())
 
-    return results
+    return results, invalid
 
 
 def parse_delete_items(text):
@@ -131,16 +143,16 @@ def handle_listprice():
     items = list_taiwan_prices_from_sheet()
 
     if not items:
-        return "📋 TaiwanPrices is empty."
+        return "📋 TaiwanPrices is empty.\n台灣價格資料庫目前是空的。"
 
     lines = []
 
     for index, item in enumerate(items, start=1):
         item_name = item.get("item", "")
-        taiwan_price = item.get("taiwan_price", "")
+        taiwan_price = to_number(item.get("taiwan_price", 0))
 
         lines.append(
-            f"{index}. {item_name} → NT${format_money(float(taiwan_price))}"
+            f"{index}. {item_name} → NT${format_money(taiwan_price)}"
         )
 
     message = "📋 Taiwan Price Database\n\n" + "\n".join(lines)
@@ -151,8 +163,53 @@ def handle_listprice():
     return message
 
 
+def save_price_items(items, invalid_lines, title):
+    """
+    Saves each item with the add-or-update action and reports
+    exactly which rows Google Sheets confirmed.
+    """
+    saved_lines = []
+    failed_lines = []
+
+    for item in items:
+        ok, updated_existing = upsert_taiwan_price_in_sheet(
+            item["item"],
+            item["taiwan_price"]
+        )
+
+        if not ok:
+            failed_lines.append(f"❌ {item['item']} (not saved / 未儲存)")
+            continue
+
+        status = "updated / 已更新" if updated_existing else "added / 已新增"
+
+        saved_lines.append(
+            f"📦 {item['item']} → NT${format_money(item['taiwan_price'])} ({status})"
+        )
+
+    if saved_lines:
+        reply = title + "\n\n" + "\n".join(saved_lines)
+    else:
+        reply = "❌ Nothing saved / 沒有儲存任何價格"
+
+    if failed_lines:
+        reply += (
+            "\n\nGoogle Sheets did not confirm / 未確認儲存:\n"
+            + "\n".join(failed_lines)
+            + "\n\nPlease send these again. / 請重傳這些項目。"
+        )
+
+    if invalid_lines:
+        reply += (
+            "\n\n⚠️ Could not read / 無法辨識:\n"
+            + "\n".join(invalid_lines)
+        )
+
+    return reply
+
+
 def handle_addprice(text):
-    items = parse_items_with_prices(text, "addprice")
+    items, invalid_lines = parse_items_with_prices(text, "addprice")
 
     if not items:
         return (
@@ -161,26 +218,20 @@ def handle_addprice(text):
             "Bulk add / 批量新增:\n"
             "ADDPRICE\n"
             "AirPods Pro, 7490\n"
-            "Sony XM6, 10990"
+            "Sony XM6, 10990\n\n"
+            "Price must be a positive number.\n"
+            "價格必須是正數。"
         )
 
-    saved_lines = []
-
-    for item in items:
-        save_taiwan_price_to_sheet(
-            item["item"],
-            item["taiwan_price"]
-        )
-
-        saved_lines.append(
-            f"📦 {item['item']} → NT${format_money(item['taiwan_price'])}"
-        )
-
-    return "✅ Taiwan price added / 台灣價格已新增\n\n" + "\n".join(saved_lines)
+    return save_price_items(
+        items,
+        invalid_lines,
+        "✅ Taiwan price saved / 台灣價格已儲存"
+    )
 
 
 def handle_updateprice(text):
-    items = parse_items_with_prices(text, "updateprice")
+    items, invalid_lines = parse_items_with_prices(text, "updateprice")
 
     if not items:
         return (
@@ -189,24 +240,16 @@ def handle_updateprice(text):
             "Bulk update / 批量更新:\n"
             "UPDATEPRICE\n"
             "AirPods Pro, 6990\n"
-            "Sony XM6, 9990"
+            "Sony XM6, 9990\n\n"
+            "Price must be a positive number.\n"
+            "價格必須是正數。"
         )
 
-    updated_lines = []
-
-    for item in items:
-        result = update_taiwan_price_in_sheet(
-            item["item"],
-            item["taiwan_price"]
-        )
-
-        status = "updated" if result and result.get("updated_existing") else "added"
-
-        updated_lines.append(
-            f"📦 {item['item']} → NT${format_money(item['taiwan_price'])} ({status})"
-        )
-
-    return "✅ Taiwan price updated / 台灣價格已更新\n\n" + "\n".join(updated_lines)
+    return save_price_items(
+        items,
+        invalid_lines,
+        "✅ Taiwan price updated / 台灣價格已更新"
+    )
 
 
 def handle_deleteprice(text):
@@ -225,37 +268,58 @@ def handle_deleteprice(text):
     deleted_lines = []
 
     for item_name in items:
-        result = delete_taiwan_price_from_sheet(item_name)
+        deleted_count = delete_taiwan_price_from_sheet(item_name)
 
-        deleted_count = result.get("deleted_count", 0) if result else 0
-
-        if deleted_count > 0:
+        if deleted_count is None:
             deleted_lines.append(
-                f"🗑️ {item_name} deleted ({deleted_count})"
+                f"❌ {item_name}: not confirmed, check with LISTPRICE / 未確認，請用 LISTPRICE 查看"
+            )
+        elif deleted_count > 0:
+            deleted_lines.append(
+                f"🗑️ {item_name} deleted / 已刪除 ({deleted_count})"
             )
         else:
             deleted_lines.append(
-                f"⚠️ {item_name} not found"
+                f"⚠️ {item_name} not found / 找不到"
             )
 
-    return "✅ Delete result / 刪除結果:\n\n" + "\n".join(deleted_lines)
+    return "Delete result / 刪除結果:\n\n" + "\n".join(deleted_lines)
 
 
 def handle_twprice(user_key, text):
-    taiwan_price = parse_twprice(text)
+    argument = remove_command(text, "twprice")
+    taiwan_price = parse_positive_amount(argument)
 
     pending_item = LAST_PENDING_ITEM.get(user_key)
 
     if taiwan_price is None:
-        return "Please use / 請使用:\nTWPRICE 1490"
+        return (
+            "Please use / 請使用:\n"
+            "TWPRICE 1490\n\n"
+            "Price must be a positive number.\n"
+            "價格必須是正數。"
+        )
 
     if not pending_item:
-        return "No pending item found. Please search an item first."
+        return (
+            "No pending item found. Please search an item first.\n"
+            "沒有待保存的商品，請先查詢一個商品價格。"
+        )
 
-    save_taiwan_price_to_sheet(
+    ok, updated_existing = upsert_taiwan_price_in_sheet(
         pending_item,
         taiwan_price
     )
+
+    if not ok:
+        return (
+            "❌ Taiwan price not saved / 台灣價格未儲存\n\n"
+            "Google Sheets did not confirm the save.\n"
+            "Google Sheets 沒有確認，請稍後再試。"
+        )
+
+    # Saved: the pending item is done, so a later TWPRICE cannot overwrite it.
+    LAST_PENDING_ITEM.pop(user_key, None)
 
     return (
         f"✅ Taiwan price saved / 台灣價格已保存\n\n"
@@ -275,9 +339,9 @@ def handle_price_compare(user_key, text):
     if item_name is None:
         return None
 
-    taiwan_price = find_taiwan_price_from_sheet(item_name)
+    taiwan_price, matched_item = find_taiwan_price_from_sheet(item_name)
 
-    if taiwan_price is None:
+    if taiwan_price is None or taiwan_price <= 0:
         LAST_PENDING_ITEM[user_key] = item_name
 
         converted_twd = convert_to_twd(
@@ -307,6 +371,9 @@ def handle_price_compare(user_key, text):
         currency,
         taiwan_price
     )
+
+    if "error" not in result:
+        result["matched_item"] = matched_item
 
     log_price_check_to_sheet(
         result,

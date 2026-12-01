@@ -5,6 +5,7 @@ from formatters import (
     is_default_trip
 )
 from sheets_api import (
+    SheetsUnavailable,
     calculate_total_expenses,
     delete_trips,
     get_budget,
@@ -105,15 +106,25 @@ def handle_newtrip(user_key, text):
             "NEWTRIP Korea Family Trip"
         )
 
-    set_active_trip(
+    switched = set_active_trip(
         user_key,
         trip_name
     )
 
-    budget = get_budget(
-        user_key,
-        trip_name
-    )
+    if not switched:
+        return (
+            "❌ Trip not switched / 旅程未切換\n\n"
+            "Google Sheets did not confirm the change.\n"
+            "Google Sheets 沒有確認，目前旅程沒有改變，請稍後再試。"
+        )
+
+    try:
+        budget = get_budget(
+            user_key,
+            trip_name
+        )
+    except SheetsUnavailable:
+        budget = "unknown"
 
     reply = (
         "✅ Active trip set / 目前旅程已設定\n\n"
@@ -134,10 +145,17 @@ def handle_newtrip(user_key, text):
 
 
 def handle_usedefault(user_key):
-    set_active_trip(
+    switched = set_active_trip(
         user_key,
         "Default"
     )
+
+    if not switched:
+        return (
+            "❌ Not switched / 未切換\n\n"
+            "Google Sheets did not confirm the change.\n"
+            "Google Sheets 沒有確認，目前分類沒有改變，請稍後再試。"
+        )
 
     return (
         "🏠 Switched to Daily Mode\n"
@@ -312,18 +330,22 @@ def handle_confirm_delete_trip(user_key):
             "目前沒有等待確認的旅程刪除。"
         )
 
-    result = delete_trips(
-        user_key,
-        trip_names
-    )
-
     PENDING_TRIP_DELETE.pop(
         user_key,
         None
     )
 
-    if not result or not result.get("success"):
-        return "❌ Trip deletion failed / 旅程刪除失敗。"
+    result = delete_trips(
+        user_key,
+        trip_names
+    )
+
+    if not result or result.get("success") is not True:
+        return (
+            "❌ Trip deletion not confirmed / 旅程刪除未確認\n\n"
+            "Google Sheets did not confirm the deletion.\n"
+            "Google Sheets 沒有確認刪除。請輸入 MYTRIPS 查看目前狀態，再決定是否重試。"
+        )
 
     deleted_trips = result.get("deleted_trips", [])
     deleted_expenses = result.get("deleted_expenses", 0)
@@ -342,7 +364,7 @@ def handle_confirm_delete_trip(user_key):
     if deleted_trips:
         reply += (
             "\n\nDeleted / 已刪除:\n"
-            + "\n".join(deleted_trips)
+            + "\n".join(str(name) for name in deleted_trips)
         )
 
     if skipped_trips:

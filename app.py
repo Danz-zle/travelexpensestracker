@@ -6,6 +6,7 @@ from flask import Flask, request, jsonify
 
 from command_aliases import normalize_command_text
 from config import LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, TELEGRAM_BASE_URL
+from sheets_api import SheetsUnavailable
 
 from commands.utility import *
 from commands.shopping import *
@@ -14,17 +15,42 @@ from commands.expenses import *
 
 app = Flask(__name__)
 
+SHEETS_UNAVAILABLE_REPLY = (
+    "⚠️ Google Sheets is not responding / 暫時無法連線 Google Sheets\n\n"
+    "Your data could not be read, so nothing was changed.\n"
+    "無法讀取資料，這次沒有做任何變更。\n\n"
+    "Please try again in a minute.\n"
+    "請一分鐘後再試。"
+)
+
+UNEXPECTED_ERROR_REPLY = (
+    "❌ Something went wrong / 發生錯誤\n\n"
+    "Please check with RECENT whether your last action was saved before sending it again.\n"
+    "重傳之前，請先用 RECENT 確認上一個動作是否已儲存。"
+)
+
 
 def send_telegram_message(chat_id, text):
-    requests.post(TELEGRAM_BASE_URL + "/sendMessage", data={"chat_id": chat_id, "text": text})
+    try:
+        requests.post(
+            TELEGRAM_BASE_URL + "/sendMessage",
+            data={"chat_id": chat_id, "text": text},
+            timeout=10
+        )
+    except Exception as e:
+        print("Telegram send error:", type(e).__name__)
 
 
 def send_line_message(reply_token, text):
-    requests.post(
-        "https://api.line.me/v2/bot/message/reply",
-        headers={"Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}", "Content-Type": "application/json"},
-        json={"replyToken": reply_token, "messages": [{"type": "text", "text": text}]}
-    )
+    try:
+        requests.post(
+            "https://api.line.me/v2/bot/message/reply",
+            headers={"Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}", "Content-Type": "application/json"},
+            json={"replyToken": reply_token, "messages": [{"type": "text", "text": text}]},
+            timeout=10
+        )
+    except Exception as e:
+        print("LINE send error:", type(e).__name__)
 
 
 def verify_line_signature(body, signature):
@@ -45,7 +71,23 @@ def handle_cancel(user_key):
 
 
 def handle_text_message(user_key, platform, text):
-    text = normalize_command_text(text)
+    """
+    Always returns a reply. A failure inside a command must not crash
+    the webhook: a crash makes Telegram resend the same message, which
+    could record the same expense twice.
+    """
+    try:
+        return route_text_message(user_key, platform, text)
+    except SheetsUnavailable as e:
+        print("Sheets unavailable during:", e)
+        return SHEETS_UNAVAILABLE_REPLY
+    except Exception as e:
+        print("Unexpected error:", type(e).__name__, e)
+        return UNEXPECTED_ERROR_REPLY
+
+
+def route_text_message(user_key, platform, text):
+    text = normalize_command_text(text or "")
 
     if is_cancel_command(text):
         return handle_cancel(user_key)
@@ -102,7 +144,7 @@ def home():
 
 @app.route("/webhook", methods=["POST"])
 def telegram_webhook():
-    update = request.get_json()
+    update = request.get_json(silent=True) or {}
     message = update.get("message")
     if not message:
         return jsonify({"ok": True})
@@ -121,7 +163,9 @@ def line_webhook():
     if not verify_line_signature(body, signature):
         return jsonify({"error": "Invalid signature"}), 403
 
-    for event in request.get_json().get("events", []):
+    payload = request.get_json(silent=True) or {}
+
+    for event in payload.get("events", []):
         if event.get("type") != "message":
             continue
         message = event.get("message", {})

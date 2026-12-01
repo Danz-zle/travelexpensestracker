@@ -2,6 +2,7 @@ import re
 
 from currency_utils import (
     convert_to_twd,
+    extract_last_number,
     parse_message
 )
 from formatters import (
@@ -11,6 +12,7 @@ from formatters import (
     is_default_trip
 )
 from sheets_api import (
+    SheetsUnavailable,
     calculate_total_expenses,
     delete_expense,
     get_active_trip,
@@ -18,11 +20,27 @@ from sheets_api import (
     list_expenses,
     log_expense,
     recent_expenses,
-    set_budget
+    set_budget,
+    to_number
 )
 from state import (
     LAST_RECENT_EXPENSES,
     PENDING_EXPENSE_DELETE
+)
+
+
+NOT_SAVED_MESSAGE = (
+    "❌ Not recorded / 未記錄\n\n"
+    "Google Sheets did not confirm the save.\n"
+    "Google Sheets 沒有確認儲存，這筆花費沒有記錄。\n\n"
+    "Please send it again in a moment.\n"
+    "請稍後再傳一次。"
+)
+
+TOTAL_UNAVAILABLE_NOTE = (
+    "\n\n⚠️ Totals unavailable right now / 暫時無法讀取總額\n"
+    "Type EXPENSE later to check.\n"
+    "稍後輸入 EXPENSE 查看。"
 )
 
 
@@ -71,18 +89,17 @@ def is_cancel_command(text):
     ]
 
 
-def parse_twprice(text):
-    numbers = re.findall(
-        r"\d+(?:\.\d+)?",
-        text
-    )
+def parse_amount(text):
+    """
+    Last number in the text, understanding 30,000 and 1,234.56.
+    Returns None for no number or a negative number.
+    """
+    value, _ = extract_last_number(text)
+    return value
 
-    if not numbers:
-        return None
 
-    value = numbers[-1]
-
-    return float(value) if "." in value else int(value)
+def has_digit(text):
+    return re.search(r"\d", text) is not None
 
 
 def parse_recent_limit(text):
@@ -154,15 +171,22 @@ def parse_bulk_spent_items(text):
 
 
 def build_budget_reply_after_spent(user_key, trip_name):
-    total, expenses = calculate_total_expenses(
-        user_key,
-        trip_name
-    )
+    """
+    Called only after the expense was confirmed saved.
+    A failed read here must not hide that the save succeeded.
+    """
+    try:
+        total, expenses = calculate_total_expenses(
+            user_key,
+            trip_name
+        )
 
-    budget = get_budget(
-        user_key,
-        trip_name
-    )
+        budget = get_budget(
+            user_key,
+            trip_name
+        )
+    except SheetsUnavailable:
+        return TOTAL_UNAVAILABLE_NOTE
 
     if budget is None:
         return (
@@ -216,7 +240,8 @@ def handle_single_spent(user_key, platform, text):
         return (
             "Please use / 請使用:\n"
             "SPENT Lunch MYR 59.9\n"
-            "SPENT Flight TWD 13435"
+            "SPENT Flight TWD 13435\n\n"
+            "Amounts must be positive. / 金額必須是正數。"
         )
 
     trip_name = get_active_trip(user_key)
@@ -227,11 +252,15 @@ def handle_single_spent(user_key, platform, text):
     )
 
     if converted_twd is None:
-        return "❌ Currency conversion failed."
+        return (
+            "❌ Currency conversion failed / 匯率查詢失敗\n\n"
+            "Nothing was recorded. Please try again in a moment.\n"
+            "這筆花費沒有記錄，請稍後再試。"
+        )
 
     rounded_twd = round(converted_twd)
 
-    log_expense(
+    saved = log_expense(
         user_key,
         trip_name,
         platform,
@@ -240,6 +269,9 @@ def handle_single_spent(user_key, platform, text):
         price,
         rounded_twd
     )
+
+    if not saved:
+        return NOT_SAVED_MESSAGE
 
     reply = (
         "✅ Expense recorded / 花費已記錄\n\n"
@@ -277,7 +309,7 @@ def handle_bulk_spent(user_key, platform, text):
     for item in parsed_items:
         if item.get("error"):
             error_lines.append(
-                f"⚠️ Could not parse: {item.get('raw')}"
+                f"⚠️ Could not parse / 無法辨識: {item.get('raw')}"
             )
             continue
 
@@ -288,13 +320,13 @@ def handle_bulk_spent(user_key, platform, text):
 
         if converted_twd is None:
             error_lines.append(
-                f"⚠️ Conversion failed: {item.get('raw')}"
+                f"⚠️ Rate failed, not recorded / 匯率失敗，未記錄: {item.get('raw')}"
             )
             continue
 
         rounded_twd = round(converted_twd)
 
-        log_expense(
+        saved = log_expense(
             user_key,
             trip_name,
             platform,
@@ -304,6 +336,12 @@ def handle_bulk_spent(user_key, platform, text):
             rounded_twd
         )
 
+        if not saved:
+            error_lines.append(
+                f"❌ Not saved, send again / 未儲存，請重傳: {item.get('raw')}"
+            )
+            continue
+
         recorded_count += 1
         added_total += rounded_twd
 
@@ -312,15 +350,23 @@ def handle_bulk_spent(user_key, platform, text):
         )
 
     if recorded_count == 0:
-        return (
+        reply = (
             "❌ No expenses recorded.\n"
-            "沒有成功記錄任何花費。\n\n"
-            "Please use / 請使用:\n"
+            "沒有成功記錄任何花費。"
+        )
+
+        if error_lines:
+            reply += "\n\n" + "\n".join(error_lines)
+
+        reply += (
+            "\n\nPlease use / 請使用:\n"
             "SPENT\n"
             "Lunch MYR 59.9\n"
             "Taxi MYR 20\n"
             "Coffee 80 TWD"
         )
+
+        return reply
 
     reply = (
         f"✅ {recorded_count} expenses recorded / 已記錄 {recorded_count} 筆花費\n\n"
@@ -361,7 +407,18 @@ def handle_spent(user_key, platform, text):
 
 
 def handle_budget(user_key, text):
-    budget = parse_twprice(text)
+    argument = remove_command(text, "budget")
+
+    budget = parse_amount(argument)
+
+    if budget is None and has_digit(argument):
+        return (
+            "Please use / 請使用:\n"
+            "BUDGET 30000\n"
+            "BUDGET 30,000\n\n"
+            "Budget must be a positive number.\n"
+            "預算必須是正數。"
+        )
 
     trip_name = get_active_trip(user_key)
 
@@ -390,11 +447,18 @@ def handle_budget(user_key, text):
             f"{format_budget_block(current_budget, total)}"
         )
 
-    set_budget(
+    saved = set_budget(
         user_key,
         trip_name,
         budget
     )
+
+    if not saved:
+        return (
+            "❌ Budget not saved / 預算未儲存\n\n"
+            "Google Sheets did not confirm the change.\n"
+            "Google Sheets 沒有確認，請稍後再試。"
+        )
 
     return (
         "✅ Budget set / 預算已設定\n\n"
@@ -443,7 +507,7 @@ def handle_expense(user_key):
 
     for index, expense in enumerate(expenses, start=1):
         item = expense.get("item", "")
-        converted_twd = float(expense.get("converted_twd", 0))
+        converted_twd = to_number(expense.get("converted_twd", 0))
         total += converted_twd
 
         lines.append(
@@ -474,6 +538,10 @@ def handle_recent(user_key, text):
         limit
     )
 
+    # A new list always replaces the old numbering, even when empty,
+    # so an old number can never select an expense from another list.
+    LAST_RECENT_EXPENSES[user_key] = {}
+
     if not expenses:
         return (
             "🧾 No recent expenses found / 沒有最近花費\n\n"
@@ -482,17 +550,14 @@ def handle_recent(user_key, text):
             "SPENT Lunch MYR 59.9"
         )
 
-    LAST_RECENT_EXPENSES[user_key] = {}
-
     lines = []
     shown_total = 0
 
     for index, expense in enumerate(expenses, start=1):
-        row_number = expense.get("row_number")
         item = expense.get("item", "")
         currency = expense.get("currency", "")
-        original_price = expense.get("original_price", "")
-        converted_twd = float(expense.get("converted_twd", 0))
+        original_price = to_number(expense.get("original_price", 0))
+        converted_twd = to_number(expense.get("converted_twd", 0))
 
         shown_total += converted_twd
 
@@ -500,7 +565,7 @@ def handle_recent(user_key, text):
 
         lines.append(
             f"{index}. {item}\n"
-            f"   {currency} {format_money(float(original_price))} → NT${format_money(converted_twd)}"
+            f"   {currency} {format_money(original_price)} → NT${format_money(converted_twd)}"
         )
 
     return (
@@ -511,7 +576,7 @@ def handle_recent(user_key, text):
         "\n\n────────────────\n\n"
         f"Total shown / 顯示總額: NT${format_money(shown_total)}\n\n"
         "Delete / 刪除:\n"
-        "DELETEEXPENSE 2\n\n"
+        "DELETEEXPENSE 1\n\n"
         "Show more / 顯示更多:\n"
         "RECENT 20"
     )
@@ -541,12 +606,20 @@ def handle_deleteexpense(user_key, text):
 
     expense = recent_map[index]
 
+    if not expense.get("row_number"):
+        return (
+            "This expense cannot be selected.\n"
+            "無法選擇這筆花費。\n\n"
+            "Please run RECENT again.\n"
+            "請重新輸入 RECENT。"
+        )
+
     PENDING_EXPENSE_DELETE[user_key] = expense
 
     item = expense.get("item", "")
     currency = expense.get("currency", "")
-    original_price = expense.get("original_price", "")
-    converted_twd = float(expense.get("converted_twd", 0))
+    original_price = to_number(expense.get("original_price", 0))
+    converted_twd = to_number(expense.get("converted_twd", 0))
     trip_name = expense.get("trip_name", "")
 
     return (
@@ -556,7 +629,7 @@ def handle_deleteexpense(user_key, text):
         f"Item / 項目:\n"
         f"{item}\n\n"
         f"Original / 原始金額:\n"
-        f"{currency} {format_money(float(original_price))}\n\n"
+        f"{currency} {format_money(original_price)}\n\n"
         f"Converted / 換算台幣:\n"
         f"NT${format_money(converted_twd)}\n\n"
         "Reply / 回覆:\n"
@@ -566,8 +639,21 @@ def handle_deleteexpense(user_key, text):
     )
 
 
+def same_expense(a, b):
+    """
+    True when two expense records describe the same saved row.
+    """
+    fields = ["row_number", "timestamp", "item", "currency", "converted_twd"]
+
+    for field in fields:
+        if str(a.get(field, "")) != str(b.get(field, "")):
+            return False
+
+    return True
+
+
 def handle_yesdelete_expense(user_key):
-    expense = PENDING_EXPENSE_DELETE.get(user_key)
+    expense = PENDING_EXPENSE_DELETE.pop(user_key, None)
 
     if not expense:
         return (
@@ -576,39 +662,67 @@ def handle_yesdelete_expense(user_key):
         )
 
     row_number = expense.get("row_number")
+    trip_name = expense.get("trip_name", "")
+
+    # Check the row still holds the same expense. Rows shift when other
+    # rows are added or deleted, and deletion works by row position.
+    current_rows = list_expenses(user_key, trip_name)
+
+    still_there = any(
+        same_expense(expense, row) for row in current_rows
+    )
+
+    if not still_there:
+        LAST_RECENT_EXPENSES.pop(user_key, None)
+
+        return (
+            "⚠️ Not deleted / 未刪除\n\n"
+            "The expense list changed since you chose this item.\n"
+            "選擇後花費清單已變動，為安全起見沒有刪除。\n\n"
+            "Please run RECENT and choose again.\n"
+            "請重新輸入 RECENT 再選一次。"
+        )
 
     result = delete_expense(
         user_key,
         row_number
     )
 
-    PENDING_EXPENSE_DELETE.pop(
-        user_key,
-        None
-    )
+    # Row numbers in the old list are now out of date either way.
+    LAST_RECENT_EXPENSES.pop(user_key, None)
 
-    if not result or not result.get("success"):
+    if not result or result.get("success") is not True:
         return (
             "❌ Expense deletion failed.\n"
-            "花費刪除失敗。"
+            "花費刪除失敗。\n\n"
+            "Nothing was deleted. Please run RECENT and try again.\n"
+            "沒有刪除任何資料，請重新輸入 RECENT 再試。"
         )
 
-    deleted = result.get("deleted_expense", {})
+    deleted = result.get("deleted_expense") or {}
 
-    item = deleted.get("item", "")
-    currency = deleted.get("currency", "")
-    original_price = deleted.get("original_price", "")
-    converted_twd = float(deleted.get("converted_twd", 0))
-    trip_name = deleted.get("trip_name", "")
+    item = deleted.get("item", expense.get("item", ""))
+    currency = deleted.get("currency", expense.get("currency", ""))
+    original_price = to_number(deleted.get("original_price", expense.get("original_price", 0)))
+    converted_twd = to_number(deleted.get("converted_twd", expense.get("converted_twd", 0)))
+    deleted_trip = deleted.get("trip_name", trip_name)
 
-    return (
+    reply = (
         "✅ Expense deleted / 花費已刪除\n\n"
-        f"{bucket_label(trip_name)}\n\n"
+        f"{bucket_label(deleted_trip)}\n\n"
         f"Item / 項目:\n"
         f"{item}\n\n"
         f"Removed / 已移除:\n"
-        f"{currency} {format_money(float(original_price))} → NT${format_money(converted_twd)}"
+        f"{currency} {format_money(original_price)} → NT${format_money(converted_twd)}"
     )
+
+    try:
+        total, expenses = calculate_total_expenses(user_key, deleted_trip)
+        reply += f"\n\nBucket total now / 目前分類總額: NT${format_money(total)}"
+    except SheetsUnavailable:
+        reply += TOTAL_UNAVAILABLE_NOTE
+
+    return reply
 
 
 def handle_cancel_expense_delete(user_key):

@@ -67,9 +67,18 @@ def format_result(result):
         title = "❌ DON'T BUY"
         summary = f"This is about NT${format_money(abs_difference)} more expensive than Taiwan."
 
+    # The price database matches names loosely, so show which saved
+    # item was used when it is not exactly what the user typed.
+    matched_item = str(result.get("matched_item") or "").strip()
+    matched_line = ""
+
+    if matched_item and matched_item.lower() != str(result["item"]).strip().lower():
+        matched_line = f"🔎 Compared with / 比對項目: {matched_item}\n"
+
     return (
         f"{title}\n\n"
         f"📦 Item: {result['item']}\n"
+        f"{matched_line}"
         f"💰 Original: {result['currency']} {format_money(result['original_price'])}\n"
         f"💱 Converted: NT${format_money(converted)}\n"
         f"🇹🇼 Taiwan Price: NT${format_money(taiwan_price)}\n"
