@@ -26,6 +26,10 @@ from commands.quick import (
     handle_record_button,
     handle_buy,
     is_buy_button,
+    handle_trip_choice,
+    is_trip_choice,
+    handle_home_button,
+    is_home_button,
     handle_undo,
     is_currency_choice,
     is_record_button,
@@ -201,7 +205,7 @@ def route_text_message(user_key, platform, text):
         return handle_twprice(user_key, text)
     if taiwan_price_only(text) is not None:
         # "台灣 450" after a price check = TWPRICE 450.
-        return handle_twprice(user_key, f"TWPRICE {taiwan_price_only(text)}")
+        return handle_twprice(user_key, f"TWPRICE {taiwan_price_only(text)}", raw_text=text)
 
     # Spending summaries: 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟.
     period = report_period(text)
@@ -216,6 +220,10 @@ def route_text_message(user_key, platform, text):
         return handle_record_button(user_key, text, handle_price_compare)
     if is_buy_button(text):
         return handle_buy(user_key, platform, text)
+    if is_trip_choice(text):
+        return handle_trip_choice(user_key, platform, text)
+    if is_home_button(text):
+        return handle_home_button(user_key, platform, text)
     if is_currency_choice(user_key, text):
         return handle_currency_choice(user_key, platform, text)
 

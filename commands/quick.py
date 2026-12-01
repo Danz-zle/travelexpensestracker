@@ -26,6 +26,8 @@ from currency_utils import (
 )
 from categories import CATEGORIES, guess_category, label as category_label
 from formatters import is_default_trip
+from commands.reports import expense_time
+from commands.trips import NOT_SWITCHED, end_trip
 from replies import Reply, as_reply
 from sheets_api import (
     SheetsUnavailable,
@@ -38,7 +40,7 @@ from sheets_api import (
     recent_expenses,
     to_number
 )
-from state import LAST_RECENT_EXPENSES, PENDING_QUICK_RECORD
+from state import LAST_RECENT_EXPENSES, PENDING_QUICK_RECORD, PENDING_TRIP_CHECK
 
 # Order of the currency buttons (LINE allows at most 13).
 CURRENCY_BUTTONS = [
@@ -60,6 +62,11 @@ COMMAND_WORDS = [
 GENERIC_MONEY_WORDS = ["元", "塊", "块", "块钱", "塊錢"]
 
 UNDO_WINDOW_HOURS = 24
+
+# A trip whose last expense is older than this asks "still on the trip?"
+TRIP_GAP_DAYS = 3
+
+HOME_BUTTON_LABEL = "🏠 已回台灣：移到日常"
 
 
 def money(value):
@@ -156,7 +163,7 @@ def amount_text(amount, currency, twd=None):
     return f"{currency} {money(amount)} ≈ NT${money(twd)}"
 
 
-def record_buttons(category, currency, amount, allow_compare=True):
+def record_buttons(category, currency, amount, allow_compare=True, on_trip=False):
     """Category choices (except the current one), undo, and 比價 for
     foreign-currency items. Records made with 🛒 買了 come from a price
     check already, so they get no 改成比價 button (allow_compare=False)."""
@@ -169,6 +176,10 @@ def record_buttons(category, currency, amount, allow_compare=True):
 
     if allow_compare and currency != "TWD":
         buttons.append(("🔍 改成比價", f"CMP {ref}"))
+
+    # A TWD expense during a trip may mean the traveller is home.
+    if on_trip and currency == "TWD":
+        buttons.append((HOME_BUTTON_LABEL, f"HOME {ref}"))
 
     return buttons
 
@@ -226,7 +237,11 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
 
     lines.append(summary)
 
-    return Reply("\n".join(lines), record_buttons(category, currency, amount, allow_compare))
+    return Reply(
+        "\n".join(lines),
+        record_buttons(category, currency, amount, allow_compare,
+                       on_trip=not is_default_trip(trip_name))
+    )
 
 
 def handle_quick_record(user_key, platform, text):
@@ -258,6 +273,32 @@ def handle_quick_record(user_key, platform, text):
 
     trip_name = get_active_trip(user_key)
     expenses = list_expenses(user_key, trip_name)
+
+    gap = days_since_last_expense(expenses)
+
+    if not is_default_trip(trip_name) and gap is not None and gap > TRIP_GAP_DAYS:
+        PENDING_TRIP_CHECK[user_key] = {
+            "item": item,
+            "amount": amount,
+            "currency": currency,
+            "trip_name": trip_name
+        }
+
+        return Reply(
+            f"🧳 目前旅程：「{trip_name}」\n"
+            f"上一筆花費是 {gap} 天前。\n"
+            f"「{item} {money(amount)}」還要記在這趟旅程嗎？",
+            [
+                ("🧳 還在旅程", "TRIP STAY"),
+                ("🏠 回到日常", "TRIP END")
+            ]
+        )
+
+    return record_in_bucket(user_key, platform, trip_name, expenses, item, amount, currency)
+
+
+def record_in_bucket(user_key, platform, trip_name, expenses, item, amount, currency):
+    """Records into trip_name; asks for a currency on a new trip."""
     previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
 
     if currency is None:
@@ -278,6 +319,121 @@ def handle_quick_record(user_key, platform, text):
         )
 
     return record(user_key, platform, trip_name, item, amount, currency, previous_total)
+
+
+def days_since_last_expense(expenses):
+    """Whole days since the newest expense, or None if there is none."""
+    times = [t for t in (expense_time(e) for e in expenses) if t]
+
+    if not times:
+        return None
+
+    return (dt.datetime.now(dt.timezone.utc) - max(times)).days
+
+
+# -------------------------
+# Trip end (Phase 2 #8)
+# -------------------------
+
+def is_trip_choice(text):
+    return text.strip().upper() in ("TRIP STAY", "TRIP END")
+
+
+def handle_trip_choice(user_key, platform, text):
+    pending = PENDING_TRIP_CHECK.pop(user_key, None)
+
+    if not pending:
+        return "這筆已經處理過，或伺服器剛重新啟動。\n請重新輸入一次，例如：早餐 80"
+
+    trip_name = get_active_trip(user_key)
+
+    if trip_name != pending["trip_name"]:
+        return "目前旅程已改變，這筆沒有記錄。請重新輸入。"
+
+    expenses = list_expenses(user_key, trip_name)
+    item, amount, currency = pending["item"], pending["amount"], pending["currency"]
+
+    if text.strip().upper() == "TRIP STAY":
+        return record_in_bucket(user_key, platform, trip_name, expenses, item, amount, currency)
+
+    ok, summary = end_trip(user_key, trip_name, expenses)
+
+    if not ok:
+        return NOT_SWITCHED + "\n這筆沒有記錄。"
+
+    daily = list_expenses(user_key, "Default")
+    recorded = as_reply(
+        record_in_bucket(user_key, platform, "Default", daily, item, amount, currency or "TWD")
+    )
+
+    return Reply(
+        "\n".join(summary + ["", "🏠 已回到日常模式"]) + "\n\n" + recorded.text,
+        recorded.buttons
+    )
+
+
+HOME_PATTERN = re.compile(r"(?i)^HOME ([A-Z]{3}) (\d+(?:\.\d+)?)$")
+
+
+def is_home_button(text):
+    return HOME_PATTERN.match(text.strip()) is not None
+
+
+def handle_home_button(user_key, platform, text):
+    """
+    "🏠 已回台灣：移到日常": ends the trip and moves the TWD expense that
+    was just recorded in it to Daily mode.
+    """
+    match = HOME_PATTERN.match(text.strip())
+    code = match.group(1).upper()
+    amount = float(match.group(2))
+
+    trip_name = get_active_trip(user_key)
+
+    if is_default_trip(trip_name):
+        return "🏠 目前已經是日常模式。"
+
+    target = find_button_target(user_key, code, amount)
+
+    if target is None:
+        return NOT_FOUND
+
+    row = target.get("row_number")
+    trip_expenses = [e for e in list_expenses(user_key, trip_name) if e.get("row_number") != row]
+
+    ok, summary = end_trip(user_key, trip_name, trip_expenses)
+
+    if not ok:
+        return NOT_SWITCHED + "\n這筆仍在旅程裡。"
+
+    item = target.get("item", "")
+    twd = to_number(target.get("converted_twd", 0))
+
+    saved = log_expense(
+        user_key, "Default", platform, item, code, amount, twd,
+        target.get("category", "")
+    )
+
+    if not saved:
+        return "\n".join(summary + [
+            "",
+            "🏠 已回到日常模式",
+            f"⚠️ 「{item}」沒有搬到日常（Google Sheets 沒有確認），仍在旅程「{trip_name}」裡。"
+        ])
+
+    deleted = delete_expense(user_key, row)
+    LAST_RECENT_EXPENSES.pop(user_key, None)
+
+    lines = summary + ["", "🏠 已回到日常模式"]
+
+    if deleted and deleted.get("success") is True:
+        lines.append(f"↪️ 「{item}」{amount_text(amount, code, twd)} 已移到日常")
+    else:
+        lines.append(
+            f"⚠️ 「{item}」已記到日常，但旅程裡的那筆沒有刪除（Google Sheets 沒有確認）。"
+        )
+
+    return "\n".join(lines)
 
 
 def is_currency_choice(user_key, text):

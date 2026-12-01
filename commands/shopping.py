@@ -297,7 +297,7 @@ def handle_deleteprice(text):
     return "Delete result / 刪除結果:\n\n" + "\n".join(deleted_lines)
 
 
-def handle_twprice(user_key, text):
+def handle_twprice(user_key, text, raw_text=None):
     """
     TWPRICE 1490, or just "台灣 1490": saves the Taiwan price of the item
     from the last price check, then shows the verdict straight away.
@@ -341,7 +341,7 @@ def handle_twprice(user_key, text):
             check["price"],
             check["currency"],
             taiwan_price,
-            text,
+            raw_text or text,
             "💾 已保存台灣價，下次自動比對"
         )
 

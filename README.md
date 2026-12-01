@@ -295,11 +295,19 @@ No need to save Taiwan prices before a trip:
 
 ## Daily Mode
 
-USEDEFAULT
+USEDEFAULT (also 結束旅程, 旅程結束, 回家, 回台灣, endtrip)
 
 All expenses are stored in:
 
 Default
+
+## Trip End (since 1 Dec 2026, Version 2.8)
+
+* Ending a trip (any word above) shows a closing summary: dates, total, category split, budget result; then Daily mode.
+* If the active trip's last expense is more than 3 days old (`TRIP_GAP_DAYS` in commands/quick.py), a new one-line expense is not recorded straight away. The bot asks "還要記在這趟旅程嗎？" with buttons 🧳 還在旅程 (`TRIP STAY`, record in the trip as before) and 🏠 回到日常 (`TRIP END`, end the trip with the summary and record the expense in Daily mode, TWD unless a currency was typed). The waiting expense is kept in memory (state.PENDING_TRIP_CHECK); after a restart the bot asks to type it again.
+* A TWD expense recorded during a trip gets the button "🏠 已回台灣：移到日常" (`HOME TWD <amount>`): it ends the trip and moves that expense to Daily mode (log in Default first, then delete the trip row; each step is checked and reported).
+* Not covered: an expense typed without currency the morning after coming home (gap under 3 days) still goes into the trip in its currency; the reply shows the trip name, so undo and retype. SPENT and 🛒 買了 do not ask.
+* No sheet or Apps Script change.
 
 ---
 
@@ -475,6 +483,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.8 (1 Dec 2026): trip end — summary, 結束旅程/回家 words, "still on the trip?" after 3 quiet days, 移到日常 button on TWD records during a trip.
 
 Version 2.7 (1 Dec 2026): 比價 without preparing — "台灣 450" in the same line or as a reply, 🔎 查台灣價 BigGo link button.
 

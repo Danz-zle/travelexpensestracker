@@ -205,3 +205,43 @@ def handle_report(user_key, period):
                 lines.append(f"🚨 預算 NT${money(budget)}，超出 NT${money(-left)}")
 
     return Reply("\n".join(lines), buttons)
+
+
+def trip_summary(user_key, trip_name, expenses):
+    """
+    Closing summary for a trip that is ending: dates, total, category
+    split and budget result. Returns a list of lines.
+    """
+    lines = [f"🏁 「{trip_name}」旅程結束"]
+
+    if not expenses:
+        lines.append("這趟沒有花費紀錄。")
+        return lines
+
+    total = sum(to_number(e.get("converted_twd")) for e in expenses)
+    dates = [t.date() for t in (expense_time(e) for e in expenses) if t]
+
+    if dates:
+        first, last = min(dates), max(dates)
+        days = (last - first).days + 1
+        lines.append(f"📅 {first.month}/{first.day}–{last.month}/{last.day}（{days} 天）")
+
+    lines.append(f"💰 合計 NT${money(total)}（{len(expenses)} 筆）")
+    lines.append("")
+    lines.extend(category_lines(expenses, total))
+
+    try:
+        budget = get_budget(user_key, trip_name)
+    except Exception:
+        budget = None
+
+    if budget is not None:
+        left = budget - total
+        lines.append("")
+
+        if left >= 0:
+            lines.append(f"✅ 預算 NT${money(budget)}，剩 NT${money(left)}")
+        else:
+            lines.append(f"🚨 預算 NT${money(budget)}，超出 NT${money(-left)}")
+
+    return lines

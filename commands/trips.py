@@ -4,15 +4,29 @@ from formatters import (
     format_money,
     is_default_trip
 )
+from commands.reports import trip_summary
 from sheets_api import (
     SheetsUnavailable,
     calculate_total_expenses,
     delete_trips,
+    get_active_trip,
     get_budget,
+    list_expenses,
     list_trips,
     set_active_trip
 )
 from state import PENDING_TRIP_DELETE
+
+END_TRIP_WORDS = [
+    "結束旅程",
+    "旅程結束",
+    "结束旅程",
+    "回家",
+    "回台灣",
+    "回台湾",
+    "endtrip",
+    "end trip"
+]
 
 
 def remove_command(text, command):
@@ -34,7 +48,7 @@ def is_usedefault_command(text):
         "dailymode",
         "daily",
         "日常模式"
-    ]
+    ] + END_TRIP_WORDS
 
 
 def is_mytrips_command(text):
@@ -144,27 +158,37 @@ def handle_newtrip(user_key, text):
     return reply
 
 
+def end_trip(user_key, trip_name, expenses):
+    """
+    Switches to Daily mode and returns (ok, summary_lines).
+    `expenses` are the trip's expenses to summarise.
+    """
+    if not set_active_trip(user_key, "Default"):
+        return False, None
+
+    return True, trip_summary(user_key, trip_name, expenses)
+
+
+NOT_SWITCHED = (
+    "❌ 未切換：Google Sheets 沒有確認。\n"
+    "目前旅程沒有改變，請稍後再試。"
+)
+
+
 def handle_usedefault(user_key):
-    switched = set_active_trip(
-        user_key,
-        "Default"
-    )
+    """USEDEFAULT, 結束旅程, 回家: end the active trip with a summary."""
+    trip_name = get_active_trip(user_key)
 
-    if not switched:
-        return (
-            "❌ Not switched / 未切換\n\n"
-            "Google Sheets did not confirm the change.\n"
-            "Google Sheets 沒有確認，目前分類沒有改變，請稍後再試。"
-        )
+    if is_default_trip(trip_name):
+        return "🏠 目前已經是日常模式。"
 
-    return (
-        "🏠 Switched to Daily Mode\n"
-        "已切換至日常模式\n\n"
-        "📂 Active Bucket:\n"
-        "Default / Daily\n\n"
-        "All new SPENT / BUDGET / EXPENSE records will use Default.\n"
-        "之後所有 SPENT / BUDGET / EXPENSE 都會記錄在 Default。"
-    )
+    expenses = list_expenses(user_key, trip_name)
+    ok, summary = end_trip(user_key, trip_name, expenses)
+
+    if not ok:
+        return NOT_SWITCHED
+
+    return "\n".join(summary + ["", "🏠 已回到日常模式，之後記帳用台幣。"])
 
 
 def handle_mytrips(user_key):

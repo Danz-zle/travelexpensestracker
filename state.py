@@ -12,3 +12,7 @@ PENDING_QUICK_RECORD = {}
 # Last price check without a Taiwan price: {"item", "price", "currency"}.
 # Replying "台灣 450" (or TWPRICE 450) saves the price and shows the verdict.
 LAST_PENDING_CHECK = {}
+
+# Expense waiting for "still on the trip?" after a long gap (Phase 2 #8):
+# {"item", "amount", "currency" (typed or None), "trip_name"}.
+PENDING_TRIP_CHECK = {}
