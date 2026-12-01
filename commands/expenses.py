@@ -23,6 +23,7 @@ from sheets_api import (
     set_budget,
     to_number
 )
+from replies import Reply
 from state import (
     LAST_RECENT_EXPENSES,
     PENDING_EXPENSE_DELETE
@@ -286,7 +287,9 @@ def handle_single_spent(user_key, platform, text):
         trip_name
     )
 
-    return reply
+    LAST_RECENT_EXPENSES.pop(user_key, None)
+
+    return Reply(reply, [("↩️ 取消這筆", f"UNDO {currency} {price}")])
 
 
 def handle_bulk_spent(user_key, platform, text):

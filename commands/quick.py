@@ -1,0 +1,381 @@
+"""
+One-line recording, one-tap undo and price checks with 比價.
+
+- "拉麵 1200" records an expense. No SPENT keyword is needed.
+- If no currency is typed, the trip's currency is used: the foreign
+  currency used most in this trip. In Daily mode it is TWD. On a new
+  trip the bot asks once with currency buttons.
+- Every record reply has a "↩️ 取消這筆" button (data "UNDO <CUR> <amount>").
+- "比價 AJ shoes 8999" runs a price check (trip currency if none typed).
+"""
+
+import datetime as dt
+import difflib
+import re
+
+from config import SUPPORTED_CURRENCIES
+from currency_utils import (
+    convert_to_twd,
+    detect_currency,
+    extract_last_number,
+    normalize_spaces,
+    remove_currency_words
+)
+from formatters import is_default_trip
+from replies import Reply
+from sheets_api import (
+    SheetsUnavailable,
+    delete_expense,
+    get_active_trip,
+    get_budget,
+    list_expenses,
+    log_expense,
+    recent_expenses,
+    to_number
+)
+from state import LAST_RECENT_EXPENSES, PENDING_QUICK_RECORD
+
+# Order of the currency buttons (LINE allows at most 13).
+CURRENCY_BUTTONS = [
+    "JPY", "KRW", "THB", "USD", "CNY", "HKD", "SGD",
+    "MYR", "EUR", "VND", "PHP", "KHR", "TWD"
+]
+
+COMPARE_PREFIXES = ["比價", "比价", "compare", "check", "cmp"]
+
+# Words that look like a mistyped command should not be recorded.
+COMMAND_WORDS = [
+    "start", "help", "status", "rate", "listprice", "newtrip",
+    "usedefault", "mytrips", "deletetrip", "spent", "expense", "budget",
+    "recent", "deleteexpense", "resettrip", "addprice", "updateprice",
+    "deleteprice", "twprice", "cancel", "yesdelete", "confirmdelete"
+]
+
+# Words meaning "money" that carry no currency information.
+GENERIC_MONEY_WORDS = ["元", "塊", "块", "块钱", "塊錢"]
+
+UNDO_WINDOW_HOURS = 24
+
+
+def money(value):
+    value = float(value)
+
+    if value.is_integer():
+        return f"{int(value):,}"
+
+    return f"{value:,.2f}"
+
+
+def trip_line(trip_name):
+    if is_default_trip(trip_name):
+        return "🏠 日常"
+
+    return f"🧳 {trip_name}"
+
+
+# -------------------------
+# Parsing
+# -------------------------
+
+def parse_quick(text):
+    """
+    Returns (item, amount, currency_or_None, problem).
+    problem is None, "no_amount", "no_item" or "negative".
+    """
+    currency = detect_currency(text)
+    cleaned = remove_currency_words(text) if currency else text
+
+    for word in GENERIC_MONEY_WORDS:
+        cleaned = cleaned.replace(word, " ")
+
+    if not re.search(r"\d", cleaned):
+        return None, None, currency, "no_amount"
+
+    amount, rest = extract_last_number(cleaned)
+
+    if amount is None:
+        return None, None, currency, "negative"
+
+    if amount <= 0:
+        return None, None, currency, "no_amount"
+
+    item = normalize_spaces(rest).strip(" ,，:：-")
+
+    if not item:
+        return None, amount, currency, "no_item"
+
+    return item, amount, currency, None
+
+
+def looks_like_command(item):
+    if not re.fullmatch(r"[A-Za-z]+", item):
+        return None
+
+    matches = difflib.get_close_matches(item.lower(), COMMAND_WORDS, n=1, cutoff=0.75)
+
+    return matches[0].upper() if matches else None
+
+
+def trip_currency(expenses, trip_name):
+    """
+    The foreign currency used most in this trip.
+    Daily mode defaults to TWD. A trip with no foreign expense yet has
+    no currency (the bot will ask).
+    """
+    counts = {}
+
+    for expense in expenses:
+        code = str(expense.get("currency", "")).upper()
+
+        if code and code != "TWD" and code in SUPPORTED_CURRENCIES:
+            counts[code] = counts.get(code, 0) + 1
+
+    if counts:
+        return max(counts, key=counts.get)
+
+    if is_default_trip(trip_name):
+        return "TWD"
+
+    return None
+
+
+# -------------------------
+# Recording
+# -------------------------
+
+def record(user_key, platform, trip_name, item, amount, currency, previous_total):
+    converted = convert_to_twd(amount, currency)
+
+    if converted is None:
+        return (
+            "❌ 匯率查詢失敗，這筆沒有記錄。\n"
+            "請稍後再傳一次。"
+        )
+
+    twd = round(converted)
+
+    saved = log_expense(user_key, trip_name, platform, item, currency, amount, twd)
+
+    if not saved:
+        return (
+            "❌ 未記錄：Google Sheets 沒有確認儲存。\n"
+            "請稍後再傳一次。"
+        )
+
+    # The old RECENT numbering no longer matches the list.
+    LAST_RECENT_EXPENSES.pop(user_key, None)
+
+    if currency == "TWD":
+        amount_text = f"NT${money(amount)}"
+    else:
+        amount_text = f"{currency} {money(amount)} ≈ NT${money(twd)}"
+
+    lines = [
+        f"✅ 已記錄：{item} {amount_text}",
+    ]
+
+    total = previous_total + twd
+    summary = f"{trip_line(trip_name)}｜累計 NT${money(total)}"
+
+    try:
+        budget = get_budget(user_key, trip_name)
+    except SheetsUnavailable:
+        budget = None
+
+    if budget is not None:
+        left = budget - total
+
+        if left >= 0:
+            summary += f"｜預算剩 NT${money(left)}"
+        else:
+            summary += f"｜🚨 超出預算 NT${money(-left)}"
+
+    lines.append(summary)
+
+    return Reply(
+        "\n".join(lines),
+        [("↩️ 取消這筆", f"UNDO {currency} {amount}")]
+    )
+
+
+def handle_quick_record(user_key, platform, text):
+    item, amount, currency, problem = parse_quick(text)
+
+    if problem == "no_amount":
+        return (
+            "🤔 看不懂這句。\n\n"
+            "記帳：拉麵 1200\n"
+            "比價：比價 AirPods Pro USD 199\n"
+            "說明：HELP"
+        )
+
+    if problem == "negative":
+        return "金額必須是正數，例如：拉麵 1200"
+
+    if problem == "no_item":
+        return f"請加上項目名稱，例如：拉麵 {money(amount)}"
+
+    command = looks_like_command(item)
+
+    if command:
+        return (
+            f"你是不是要輸入 {command}？\n"
+            f"如果要記帳，請寫清楚項目，例如：{item} 午餐 {money(amount)}"
+        )
+
+    trip_name = get_active_trip(user_key)
+    expenses = list_expenses(user_key, trip_name)
+    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+
+    if currency is None:
+        currency = trip_currency(expenses, trip_name)
+
+    if currency is None:
+        PENDING_QUICK_RECORD[user_key] = {
+            "item": item,
+            "amount": amount,
+            "trip_name": trip_name
+        }
+
+        return Reply(
+            f"{trip_line(trip_name)}\n"
+            f"「{item} {money(amount)}」用哪種幣別？\n"
+            "（這趟之後會自動沿用）",
+            [(code, f"CUR {code}") for code in CURRENCY_BUTTONS]
+        )
+
+    return record(user_key, platform, trip_name, item, amount, currency, previous_total)
+
+
+def is_currency_choice(user_key, text):
+    stripped = text.strip().upper()
+
+    if re.fullmatch(r"CUR [A-Z]{3}", stripped):
+        return True
+
+    return user_key in PENDING_QUICK_RECORD and stripped in SUPPORTED_CURRENCIES
+
+
+def handle_currency_choice(user_key, platform, text):
+    code = text.strip().upper().replace("CUR ", "")
+
+    pending = PENDING_QUICK_RECORD.pop(user_key, None)
+
+    if not pending:
+        return "這個選項已過期，請重新輸入要記的花費，例如：拉麵 1200"
+
+    if code not in SUPPORTED_CURRENCIES:
+        return "不支援這個幣別，請重新輸入，例如：拉麵 JPY 1200"
+
+    trip_name = get_active_trip(user_key)
+
+    if trip_name != pending["trip_name"]:
+        return "目前旅程已改變，這筆沒有記錄。請重新輸入。"
+
+    expenses = list_expenses(user_key, trip_name)
+    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+
+    return record(
+        user_key, platform, trip_name,
+        pending["item"], pending["amount"], code, previous_total
+    )
+
+
+# -------------------------
+# Undo
+# -------------------------
+
+def is_undo_command(text):
+    return re.fullmatch(r"(?i)UNDO [A-Z]{3} \d+(\.\d+)?", text.strip()) is not None
+
+
+def recorded_recently(timestamp):
+    """Apps Script sends dates like 2026-12-01T04:20:00.000Z (UTC)."""
+    match = re.match(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)", str(timestamp))
+
+    if not match or not str(timestamp).endswith("Z"):
+        return False
+
+    when = dt.datetime(*map(int, match.groups()), tzinfo=dt.timezone.utc)
+
+    age = dt.datetime.now(dt.timezone.utc) - when
+
+    return dt.timedelta(0) <= age <= dt.timedelta(hours=UNDO_WINDOW_HOURS)
+
+
+def handle_undo(user_key, text):
+    _, code, amount_text = text.strip().split()
+    code = code.upper()
+    amount = float(amount_text)
+
+    trip_name = get_active_trip(user_key)
+    newest = recent_expenses(user_key, trip_name, 5)
+
+    target = None
+
+    for expense in newest:
+        same_currency = str(expense.get("currency", "")).upper() == code
+        same_amount = abs(to_number(expense.get("original_price")) - amount) < 0.005
+
+        if same_currency and same_amount and recorded_recently(expense.get("timestamp")):
+            target = expense
+            break
+
+    if target is None:
+        return (
+            "找不到可以取消的這筆花費（可能已經取消過）。\n"
+            "要刪除其他花費，請輸入 RECENT。"
+        )
+
+    result = delete_expense(user_key, target.get("row_number"))
+
+    LAST_RECENT_EXPENSES.pop(user_key, None)
+
+    if not result or result.get("success") is not True:
+        return "❌ 取消失敗，沒有刪除任何資料。請輸入 RECENT 確認後再試。"
+
+    deleted = result.get("deleted_expense") or target
+    twd = to_number(deleted.get("converted_twd", 0))
+
+    return (
+        f"↩️ 已取消：{deleted.get('item', '')} "
+        f"{code} {money(amount)}（NT${money(twd)}）"
+    )
+
+
+# -------------------------
+# Price check with 比價
+# -------------------------
+
+def compare_argument(text):
+    """Returns the text after a 比價 / compare prefix, or None."""
+    stripped = text.strip()
+    lower = stripped.lower()
+
+    for prefix in COMPARE_PREFIXES:
+        if lower.startswith(prefix.lower()):
+            rest = stripped[len(prefix):]
+
+            # "checkout 100" is not "check out 100".
+            if prefix.isascii() and rest and not rest[0].isspace():
+                continue
+
+            return rest.strip()
+
+    return None
+
+
+def handle_compare(user_key, argument, price_compare):
+    if not argument:
+        return "用法：比價 AirPods Pro USD 199\n（在旅程中可省略幣別）"
+
+    text = argument
+
+    if detect_currency(argument) is None:
+        trip_name = get_active_trip(user_key)
+        code = trip_currency(list_expenses(user_key, trip_name), trip_name)
+
+        if code and code != "TWD":
+            text = f"{argument} {code}"
+
+    return price_compare(user_key, text) or "用法：比價 AirPods Pro USD 199"

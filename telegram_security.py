@@ -93,8 +93,9 @@ def register_secret_with_telegram():
         if current.get("max_connections"):
             params["max_connections"] = current["max_connections"]
 
-        if current.get("allowed_updates"):
-            params["allowed_updates"] = current["allowed_updates"]
+        # Messages plus button taps (inline keyboard callbacks).
+        allowed = set(current.get("allowed_updates") or [])
+        params["allowed_updates"] = sorted(allowed | {"message", "callback_query"})
 
         result = requests.post(
             TELEGRAM_BASE_URL + "/setWebhook",

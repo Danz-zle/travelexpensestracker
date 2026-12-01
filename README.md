@@ -217,9 +217,13 @@ RATE CNY
 
 ## Compare Price
 
-Example:
+Start the message with 比價 (or compare / check / cmp):
 
-AirPods Pro USD 199
+比價 AirPods Pro USD 199
+
+During a trip the currency can be left out: 比價 AJ 球鞋 8999
+
+A message without 比價 is recorded as an expense (since 1 Dec 2026).
 
 Result:
 
@@ -292,6 +296,20 @@ MYTRIPS
 ---
 
 ## Record Expense
+
+Just type the item and amount (since 1 Dec 2026):
+
+拉麵 1200
+
+拉麵 JPY 1200
+
+Currency when none is typed: the foreign currency used most in the active trip; TWD in Daily mode. On a trip with no foreign expense yet, the bot asks once with currency buttons.
+
+Every record reply has a "↩️ 取消這筆" button. It sends `UNDO <CUR> <amount>`, which deletes the newest matching expense in the active trip recorded in the last 24 hours.
+
+Typed words close to a command (e.g. "recnt 5") are not recorded; the bot suggests the command instead.
+
+The old form still works:
 
 SPENT Lunch MYR 59.9
 
@@ -418,6 +436,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.3 (1 Dec 2026): one-line recording, undo button, 比價 prefix, buttons on Telegram and LINE.
 
 Version 2.2 (1 Dec 2026): reliability fixes, see "Reliability rules".
 

@@ -6,6 +6,7 @@ from flask import Flask, request, jsonify
 
 from command_aliases import normalize_command_text
 from config import LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, TELEGRAM_BASE_URL
+from replies import as_reply, line_quick_reply, telegram_markup
 from sheets_api import SheetsUnavailable
 import telegram_security
 import keep_awake
@@ -14,6 +15,15 @@ from commands.utility import *
 from commands.shopping import *
 from commands.trips import *
 from commands.expenses import *
+from commands.quick import (
+    compare_argument,
+    handle_compare,
+    handle_currency_choice,
+    handle_quick_record,
+    handle_undo,
+    is_currency_choice,
+    is_undo_command
+)
 
 app = Flask(__name__)
 
@@ -21,41 +31,73 @@ app = Flask(__name__)
 # the webhook keeps working without the check.
 telegram_security.register_secret_with_telegram()
 
-# Stay awake 08:00-23:00 Taipei on Render's free plan (see keep_awake.py).
+# Stay awake at meal times on Render's free plan (see keep_awake.py).
 keep_awake.start()
 
 SHEETS_UNAVAILABLE_REPLY = (
-    "⚠️ Google Sheets is not responding / 暫時無法連線 Google Sheets\n\n"
-    "Your data could not be read, so nothing was changed.\n"
-    "無法讀取資料，這次沒有做任何變更。\n\n"
-    "Please try again in a minute.\n"
-    "請一分鐘後再試。"
+    "⚠️ 暫時無法連線 Google Sheets\n"
+    "無法讀取資料，這次沒有做任何變更。請一分鐘後再試。\n"
+    "(Google Sheets is not responding. Nothing was changed.)"
 )
 
 UNEXPECTED_ERROR_REPLY = (
-    "❌ Something went wrong / 發生錯誤\n\n"
-    "Please check with RECENT whether your last action was saved before sending it again.\n"
-    "重傳之前，請先用 RECENT 確認上一個動作是否已儲存。"
+    "❌ 發生錯誤\n"
+    "重傳之前，請先用 RECENT 確認上一個動作是否已儲存。\n"
+    "(Something went wrong. Check RECENT before sending again.)"
 )
 
 
-def send_telegram_message(chat_id, text):
+# -------------------------
+# Sending
+# -------------------------
+
+def send_telegram_message(chat_id, reply):
+    reply = as_reply(reply)
+    payload = {"chat_id": chat_id, "text": reply.text}
+    markup = telegram_markup(reply)
+
+    if markup:
+        payload["reply_markup"] = markup
+
     try:
-        requests.post(
-            TELEGRAM_BASE_URL + "/sendMessage",
-            data={"chat_id": chat_id, "text": text},
-            timeout=10
-        )
+        requests.post(TELEGRAM_BASE_URL + "/sendMessage", json=payload, timeout=10)
     except Exception as e:
         print("Telegram send error:", type(e).__name__)
 
 
-def send_line_message(reply_token, text):
+def telegram_button_tapped(callback_id, chat_id, message_id):
+    """Stop the spinner on the button and remove the buttons, so each
+    button can only be used once."""
+    try:
+        requests.post(
+            TELEGRAM_BASE_URL + "/answerCallbackQuery",
+            json={"callback_query_id": callback_id},
+            timeout=10
+        )
+
+        if chat_id and message_id:
+            requests.post(
+                TELEGRAM_BASE_URL + "/editMessageReplyMarkup",
+                json={"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": []}},
+                timeout=10
+            )
+    except Exception as e:
+        print("Telegram callback error:", type(e).__name__)
+
+
+def send_line_message(reply_token, reply):
+    reply = as_reply(reply)
+    message = {"type": "text", "text": reply.text}
+    quick = line_quick_reply(reply)
+
+    if quick:
+        message["quickReply"] = quick
+
     try:
         requests.post(
             "https://api.line.me/v2/bot/message/reply",
             headers={"Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}", "Content-Type": "application/json"},
-            json={"replyToken": reply_token, "messages": [{"type": "text", "text": text}]},
+            json={"replyToken": reply_token, "messages": [message]},
             timeout=10
         )
     except Exception as e:
@@ -71,11 +113,15 @@ def verify_line_signature(body, signature):
     return hmac.compare_digest(expected, signature)
 
 
+# -------------------------
+# Routing
+# -------------------------
+
 def handle_cancel(user_key):
     return (
         handle_cancel_expense_delete(user_key)
         or handle_cancel_trip_delete(user_key)
-        or "Nothing to cancel.\n目前沒有等待取消的操作。"
+        or "目前沒有等待取消的操作。(Nothing to cancel.)"
     )
 
 
@@ -143,8 +189,24 @@ def route_text_message(user_key, platform, text):
     if is_twprice_command(text):
         return handle_twprice(user_key, text)
 
-    return handle_price_compare(user_key, text) or handle_help()
+    # Buttons and the one-line flow (Phase 2).
+    if is_undo_command(text):
+        return handle_undo(user_key, text)
+    if is_currency_choice(user_key, text):
+        return handle_currency_choice(user_key, platform, text)
 
+    compare = compare_argument(text)
+
+    if compare is not None:
+        return handle_compare(user_key, compare, handle_price_compare)
+
+    # Anything else with an amount is an expense: "拉麵 1200".
+    return handle_quick_record(user_key, platform, text)
+
+
+# -------------------------
+# Webhooks
+# -------------------------
 
 @app.route("/", methods=["GET"])
 def home():
@@ -157,6 +219,20 @@ def telegram_webhook():
         return jsonify({"error": "Forbidden"}), 403
 
     update = request.get_json(silent=True) or {}
+
+    callback = update.get("callback_query")
+
+    if callback:
+        message = callback.get("message") or {}
+        chat_id = (message.get("chat") or {}).get("id")
+        telegram_button_tapped(callback.get("id"), chat_id, message.get("message_id"))
+
+        if chat_id is not None:
+            reply = handle_text_message(f"telegram:{chat_id}", "Telegram", callback.get("data", ""))
+            send_telegram_message(chat_id, reply)
+
+        return jsonify({"ok": True})
+
     message = update.get("message")
     if not message:
         return jsonify({"ok": True})
@@ -178,14 +254,17 @@ def line_webhook():
     payload = request.get_json(silent=True) or {}
 
     for event in payload.get("events", []):
-        if event.get("type") != "message":
-            continue
-        message = event.get("message", {})
-        if message.get("type") != "text":
+        user_id = event.get("source", {}).get("userId", "unknown")
+
+        if event.get("type") == "postback":
+            # A quick-reply button was tapped.
+            text = (event.get("postback") or {}).get("data", "")
+        elif event.get("type") == "message" and event.get("message", {}).get("type") == "text":
+            text = event["message"].get("text", "")
+        else:
             continue
 
-        user_id = event.get("source", {}).get("userId", "unknown")
-        reply = handle_text_message(f"line:{user_id}", "LINE", message.get("text", ""))
+        reply = handle_text_message(f"line:{user_id}", "LINE", text)
         send_line_message(event.get("replyToken"), reply)
 
     return jsonify({"ok": True})

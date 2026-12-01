@@ -89,20 +89,14 @@ def format_result(result):
 
 def format_currency_required_message():
     return (
-        "❌ Currency not detected / 未偵測到幣別\n\n"
-        "Please include currency in your message.\n"
-        "請輸入商品價格時加上幣別。\n\n"
-        "Examples / 範例:\n"
-        "AirPods Pro USD 199\n"
-        "GU 黑皮夾克 JPY 23999\n"
-        "Lunch MYR 59.9\n"
-        "Flight TWD 13435\n"
-        "Xiaomi Power Bank CNY 129\n\n"
-        "Supported / 支援:\n"
+        "❌ 未偵測到幣別 / Currency not detected\n\n"
+        "比價時請加上幣別，例如：\n"
+        "比價 AirPods Pro USD 199\n"
+        "比價 GU 外套 JPY 23999\n"
+        "比價 小米行動電源 CNY 129\n\n"
+        "支援 / Supported:\n"
         "TWD, JPY, USD, EUR, KRW, HKD, SGD, MYR, THB, VND, PHP, KHR, CNY\n\n"
-        "Note / 注意:\n"
-        "¥ is treated as JPY.\n"
-        "¥ 會被視為日幣。中國請用 CNY / RMB / yuan / 人民幣。"
+        "¥ 會被視為日幣。中國請用 CNY / RMB / 人民幣。"
     )
 
 
