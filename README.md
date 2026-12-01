@@ -242,7 +242,7 @@ Result (since 1 Dec 2026, Version 2.6):
 | THB | Thailand | about 5% | ฿2,000 | 7% VAT, about 4–6% back after fees; ฿5,000 total per trip |
 
   Below the minimum the reply shows the threshold instead. Rates are estimates checked in December 2026; update `TAX_REFUND` if the rules change.
-* Button "🛒 買了，記一筆" (data `BUY <CUR> <amount> <item>`, item shortened to fit 64 bytes) records the item as an expense in the active trip, with the usual category and undo buttons. It is also offered when there is no Taiwan price yet.
+* Button "🛒 買了，記一筆" (data `BUY <CUR> <amount> <item>`, item shortened to fit 64 bytes) records the item as an expense in the active trip, with the usual category and undo buttons (no 改成比價 button, since it already came from a price check). It is also offered when there is no Taiwan price yet.
 * Price-check logs in the "Log" sheet keep the same columns; "decision" and "difference_percent" now use the card price.
 
 ---

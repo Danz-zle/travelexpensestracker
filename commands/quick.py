@@ -156,9 +156,10 @@ def amount_text(amount, currency, twd=None):
     return f"{currency} {money(amount)} ≈ NT${money(twd)}"
 
 
-def record_buttons(category, currency, amount):
+def record_buttons(category, currency, amount, allow_compare=True):
     """Category choices (except the current one), undo, and 比價 for
-    foreign-currency items."""
+    foreign-currency items. Records made with 🛒 買了 come from a price
+    check already, so they get no 改成比價 button (allow_compare=False)."""
     ref = f"{currency} {money_ref(amount)}"
     buttons = [
         (category_label(c), f"CAT {c} {ref}")
@@ -166,13 +167,14 @@ def record_buttons(category, currency, amount):
     ]
     buttons.append(("↩️ 取消這筆", f"UNDO {ref}"))
 
-    if currency != "TWD":
+    if allow_compare and currency != "TWD":
         buttons.append(("🔍 改成比價", f"CMP {ref}"))
 
     return buttons
 
 
-def record(user_key, platform, trip_name, item, amount, currency, previous_total):
+def record(user_key, platform, trip_name, item, amount, currency, previous_total,
+           allow_compare=True):
     converted = convert_to_twd(amount, currency)
 
     if converted is None:
@@ -224,7 +226,7 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
 
     lines.append(summary)
 
-    return Reply("\n".join(lines), record_buttons(category, currency, amount))
+    return Reply("\n".join(lines), record_buttons(category, currency, amount, allow_compare))
 
 
 def handle_quick_record(user_key, platform, text):
@@ -468,7 +470,8 @@ def handle_buy(user_key, platform, text):
     expenses = list_expenses(user_key, trip_name)
     previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
 
-    return record(user_key, platform, trip_name, item, amount, code, previous_total)
+    return record(user_key, platform, trip_name, item, amount, code, previous_total,
+                  allow_compare=False)
 
 
 def money_ref(amount):
