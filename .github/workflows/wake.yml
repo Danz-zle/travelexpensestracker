@@ -1,5 +1,5 @@
 # Wakes the bot at about 08:00 Taipei so the first message of the day is fast.
-# After that the bot keeps itself awake until 23:00 (see keep_awake.py).
+# After that the bot keeps itself awake until 22:00 (see keep_awake.py).
 # Free for public repositories. GitHub may run it a few minutes late.
 name: Morning wake-up
 
