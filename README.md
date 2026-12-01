@@ -187,6 +187,12 @@ The Apps Script bound to this spreadsheet (Extensions → Apps Script, file Code
 * Amounts with thousands separators (`12,000`, `1,234.56`) are read correctly. Negative amounts and zero prices are refused.
 * Exchange-rate lookups give up after 8 seconds and the bot says the conversion failed. Nothing is recorded.
 
+# Security
+
+* **Telegram:** at start-up the bot registers a secret (derived from `TELEGRAM_BOT_TOKEN`) with Telegram. Telegram sends it on every webhook call, and `/webhook` answers HTTP 403 to anything without it. If registration fails, the log says "check stays OFF" and the bot keeps working unprotected. Look for "Telegram secret: registered, check is ON" in the Render log after each deploy.
+* **LINE:** `/line-webhook` checks LINE's `X-Line-Signature` with `LINE_CHANNEL_SECRET` and answers 403 to anything else.
+* **Apps Script:** protected only by its long, unguessable URL, kept in the Render setting `SHEETS_WEBHOOK_URL` and never printed to the logs. Never put this URL in GitHub.
+
 ---
 
 # Commands
