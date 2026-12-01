@@ -7,8 +7,6 @@ from formatters import (
     money_text as money
 )
 from replies import Reply
-from concurrent.futures import ThreadPoolExecutor
-
 from commands.reports import trip_summary
 from sheets_api import (
     SheetsUnavailable,
@@ -21,9 +19,6 @@ from sheets_api import (
     set_active_trip
 )
 from state import PENDING_TRIP_DELETE
-
-# Google Apps Script allows up to 30 simultaneous runs; stay well below.
-MYTRIPS_PARALLEL_READS = 6
 
 END_TRIP_WORDS = [
     "結束旅程",
@@ -195,20 +190,19 @@ def handle_mytrips(user_key):
     active_lines = []
     other_lines = []
 
-    # Each trip needs two Google Sheets reads (~2 s each). Reading the
-    # trips in parallel instead of one after another takes MYTRIPS from
-    # ~20 s to a few seconds for 5 trips. Reads only, so order is safe.
-    def trip_numbers(trip_name):
-        total, _ = calculate_total_expenses(user_key, trip_name)
-        return total, get_budget(user_key, trip_name)
-
-    names = [trip.get("trip_name", "") for trip in trips]
-
-    with ThreadPoolExecutor(max_workers=MYTRIPS_PARALLEL_READS) as pool:
-        numbers = list(pool.map(trip_numbers, names))
-
-    for trip, trip_name, (total, budget) in zip(trips, names, numbers):
+    for trip in trips:
+        trip_name = trip.get("trip_name", "")
         is_active = str(trip.get("is_active", "")).lower() == "true"
+
+        total, expenses = calculate_total_expenses(
+            user_key,
+            trip_name
+        )
+
+        budget = get_budget(
+            user_key,
+            trip_name
+        )
 
         line = f"{bucket_label(trip_name)}  NT${money(total)}"
 
