@@ -1,11 +1,12 @@
-# Wakes the bot at about 08:00 Taipei so the first message of the day is fast.
-# After that the bot keeps itself awake until 22:00 (see keep_awake.py).
+# Backup wake-up at the start of each awake window (11:00 and 18:00 Taipei).
+# The main keep-awake is the cron-job.org job "Travel bot keep-awake";
+# the bot also pings itself (see keep_awake.py).
 # Free for public repositories. GitHub may run it a few minutes late.
-name: Morning wake-up
+name: Wake-up backup
 
 on:
   schedule:
-    - cron: "0 0 * * *"   # 00:00 UTC = 08:00 Taipei
+    - cron: "0 3,10 * * *"   # 03:00 and 10:00 UTC = 11:00 and 18:00 Taipei
   workflow_dispatch:
 
 jobs:
