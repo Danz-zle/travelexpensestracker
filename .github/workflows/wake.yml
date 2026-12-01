@@ -1,0 +1,16 @@
+# Wakes the bot at about 08:00 Taipei so the first message of the day is fast.
+# After that the bot keeps itself awake until 23:00 (see keep_awake.py).
+# Free for public repositories. GitHub may run it a few minutes late.
+name: Morning wake-up
+
+on:
+  schedule:
+    - cron: "0 0 * * *"   # 00:00 UTC = 08:00 Taipei
+  workflow_dispatch:
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the bot
+        run: curl -s -o /dev/null -w "HTTP %{http_code}\n" --max-time 120 https://travelexpensestracker.onrender.com/

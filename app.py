@@ -8,6 +8,7 @@ from command_aliases import normalize_command_text
 from config import LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, TELEGRAM_BASE_URL
 from sheets_api import SheetsUnavailable
 import telegram_security
+import keep_awake
 
 from commands.utility import *
 from commands.shopping import *
@@ -19,6 +20,9 @@ app = Flask(__name__)
 # Ask Telegram to sign its webhook calls. Never raises; if it fails,
 # the webhook keeps working without the check.
 telegram_security.register_secret_with_telegram()
+
+# Stay awake 08:00-23:00 Taipei on Render's free plan (see keep_awake.py).
+keep_awake.start()
 
 SHEETS_UNAVAILABLE_REPLY = (
     "⚠️ Google Sheets is not responding / 暫時無法連線 Google Sheets\n\n"
