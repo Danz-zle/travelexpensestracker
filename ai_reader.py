@@ -127,8 +127,14 @@ Decide what it shows and answer with JSON only:
 
 Rules:
 - receipt: a till receipt, bill or invoice. "item" = the shop name, or the
-  main thing bought if the shop name is unclear (e.g. "一蘭拉麵",
-  "Lawson 便利商店", "唐吉訶德"). "amount" = the final total actually paid,
+  main thing bought if the shop name is unclear. Always write the shop
+  name the way Taiwanese travellers know it, never in kana or hangul:
+  ダイコクドラッグ -> 大國藥妝, マツモトキヨシ -> 松本清,
+  ドン・キホーテ -> 唐吉訶德, ビックカメラ -> Bic Camera,
+  セブンイレブン -> 7-11, ファミリーマート -> 全家, ローソン -> Lawson,
+  올리브영 -> Olive Young. If there is no known Chinese name, translate it
+  into Traditional Chinese and add the type of shop (e.g. 「〇〇藥妝店」,
+  「〇〇拉麵」). "amount" = the final total actually paid,
   tax included (合計 / お会計 / 합계 / Total), not a subtotal, not cash
   given, not change.
 - price_tag: a shelf label, price tag, menu line or product with a price.
@@ -136,8 +142,10 @@ Rules:
   "Sony WH-1000XM6 耳機", "SK-II 青春露 230ml"). "amount" = the
   tax-included price (税込) if both are shown, otherwise the price shown.
 - other: no readable price.
-- Write "item" in Traditional Chinese (Taiwan), keep brand and model names
-  as printed, at most 20 characters, no digits for the price inside it.
+- Write "item" in Traditional Chinese (Taiwan), at most 20 characters, no
+  digits for the price inside it. Product brands and model names that are
+  written in Latin letters stay as printed (Sony, SK-II, WH-1000XM6);
+  Japanese or Korean script is always translated.
 - "currency" from symbols or language: ¥ / 円 -> JPY, ₩ / 원 -> KRW,
   ฿ / บาท -> THB, NT$ or a Taiwanese receipt -> TWD, HK$ -> HKD,
   S$ -> SGD, RM -> MYR, ₫ -> VND, ₱ -> PHP, € -> EUR, US$ -> USD,

@@ -407,13 +407,17 @@ def handle_expense(user_key):
         else:
             amount = f"NT${money(converted_twd)}"
 
-        lines.append(f"{index}. {item} {amount}")
+        mark = " 📄" if str(expense.get("details") or "").strip() else ""
+        lines.append(f"{index}. {item} {amount}{mark}")
 
     summary = (
         f"📊 全部明細｜{bucket_label(trip_name)}\n"
         f"{format_budget_block(budget, total)}\n\n"
         + "\n".join(lines)
     )
+
+    if any(line.endswith("📄") for line in lines):
+        summary += "\n\n📄 = 有收據內容。最新一張：內容｜其他：明細 → 內容 編號"
 
     if len(summary) > 4500:
         summary = summary[:4400] + "\n\n…太多筆了，完整明細請看 Google Sheet。"
@@ -471,7 +475,7 @@ def handle_recent(user_key, text):
     )
 
 
-DETAILS_PATTERN = re.compile(r"^\s*(內容|内容|收據內容|收据内容|details)\s*(\d{1,2})\s*$", re.IGNORECASE)
+DETAILS_PATTERN = re.compile(r"^\s*(內容|内容|收據內容|收据内容|details)\s*(\d{1,2})?\s*$", re.IGNORECASE)
 
 
 def is_receipt_details_command(text):
@@ -479,14 +483,31 @@ def is_receipt_details_command(text):
 
 
 def handle_receipt_details(user_key, text):
-    """「內容 3」: the translated receipt items saved with RECENT #3."""
-    index = int(DETAILS_PATTERN.match(text).group(2))
-
-    if index < 1:
-        return "請輸入編號，例如：內容 1"
-
+    """
+    「內容 3」: the translated receipt items saved with RECENT #3.
+    「內容」: the newest record that has them (within the last 20).
+    """
+    number = DETAILS_PATTERN.match(text).group(2)
     trip_name = get_active_trip(user_key)
-    expenses = recent_expenses(user_key, trip_name, max(10, index))
+
+    if number is None:
+        expenses = recent_expenses(user_key, trip_name, 20)
+        found = [i for i, e in enumerate(expenses, start=1) if str(e.get("details") or "").strip()]
+
+        if not found:
+            return (
+                f"📄 {bucket_label(trip_name)} 最近 20 筆沒有收據內容。\n"
+                "拍收據、按 ✅ 記帳，就會保存翻譯好的內容。"
+            )
+
+        index = found[0]
+    else:
+        index = int(number)
+
+        if index < 1:
+            return "請輸入編號，例如：內容 1"
+
+        expenses = recent_expenses(user_key, trip_name, max(10, index))
 
     if index > len(expenses):
         return f"🧾 {bucket_label(trip_name)} 沒有第 {index} 筆。輸入「明細」看編號。"
