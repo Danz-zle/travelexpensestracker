@@ -250,9 +250,13 @@ MAX_PHOTOS = 5
 
 GROUP_PROMPT = """You get {n} photos sent together, in this order.
 - If they are parts of ONE long receipt (top to bottom, possibly
-  overlapping): answer as ONE receipt. List every purchased line once (a
-  line visible in two photos counts once), and take the total from the
-  photo that shows 合計 / Total.
+  overlapping): answer as ONE receipt. List every purchased line once,
+  and take the total from the photo that shows 合計 / Total. The bottom
+  lines of one photo are often the top lines of the next: match them
+  and list them only once. Check before answering: the item lines should
+  add up to about the total (or the amount before a tax-free deduction);
+  if they add up to clearly more, look for lines you listed twice from
+  the overlap and remove the repeats.
 - Otherwise (several price tags or products): answer as price_tag and put
   every product from all photos in "products".
 

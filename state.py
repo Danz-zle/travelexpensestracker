@@ -26,3 +26,7 @@ PENDING_RECEIPT_DETAILS = {}
 # (numbered products with their button texts), "recorded" (numbers)}.
 # 「其他價格」 shows the ones not yet recorded, for 30 minutes.
 PENDING_PRODUCTS = {}
+
+# The numbered list the user saw last (EXPENSE or 明細): {"time", "trip",
+# "items": {number: expense}}. 「內容 N」 uses these numbers for 30 minutes.
+LAST_SHOWN_LIST = {}

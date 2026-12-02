@@ -1,4 +1,5 @@
 import re
+import time
 
 from currency_utils import (
     convert_to_twd,
@@ -28,6 +29,7 @@ from categories import guess_category
 from replies import Reply
 from state import (
     LAST_RECENT_EXPENSES,
+    LAST_SHOWN_LIST,
     PENDING_EXPENSE_DELETE
 )
 
@@ -414,8 +416,12 @@ def handle_expense(user_key):
         + "\n".join(lines)
     )
 
-    if any(line.endswith("📄") for line in lines):
-        summary += "\n\n📄 = 有收據內容。最新一張：內容｜其他：明細 → 內容 編號"
+    remember_shown_list(user_key, trip_name, expenses)
+    with_details = [i for i, e in enumerate(expenses, start=1) if str(e.get("details") or "").strip()]
+
+    if with_details:
+        n = with_details[-1]
+        summary += f"\n\n📄 = 有收據內容，例如第 {n} 筆：內容 {n}"
 
     if len(summary) > 4500:
         summary = summary[:4400] + "\n\n…太多筆了，完整明細請看 Google Sheet。"
@@ -461,19 +467,40 @@ def handle_recent(user_key, text):
         mark = " 📄" if str(expense.get("details") or "").strip() else ""
         lines.append(f"{index}. {item}  {amount}{mark}")
 
-    has_details = any("📄" in line for line in lines)
+    remember_shown_list(user_key, trip_name, expenses)
+    with_details = [i for i, e in enumerate(expenses, start=1) if str(e.get("details") or "").strip()]
 
     return Reply(
         f"🧾 最近 {len(lines)} 筆｜{bucket_label(trip_name)}\n\n"
         + "\n".join(lines) +
         f"\n\n合計 NT${money(shown_total)}\n"
         "刪除第 2 筆：DELETEEXPENSE 2｜更多：RECENT 20"
-        + ("\n📄 = 有收據內容，看第 1 筆：內容 1" if has_details else ""),
+        + (f"\n📄 = 有收據內容，看第 {with_details[0]} 筆：內容 {with_details[0]}" if with_details else ""),
         [("📋 全部明細", "全部明細")]
     )
 
 
-DETAILS_PATTERN = re.compile(r"^\s*(內容|内容|收據內容|收据内容|details)\s*(\d{1,2})?\s*$", re.IGNORECASE)
+DETAILS_PATTERN = re.compile(r"^\s*(內容|内容|收據內容|收据内容|details)\s*(\d{1,3})?\s*$", re.IGNORECASE)
+SHOWN_LIST_MINUTES = 30
+
+
+def remember_shown_list(user_key, trip_name, expenses):
+    """「內容 N」 follows the numbers of the list the user just saw:
+    EXPENSE counts oldest first, 明細 newest first."""
+    LAST_SHOWN_LIST[user_key] = {
+        "time": time.time(),
+        "trip": trip_name,
+        "items": {i: e for i, e in enumerate(expenses, start=1)},
+    }
+
+
+def shown_expense(user_key, trip_name, index):
+    shown = LAST_SHOWN_LIST.get(user_key)
+
+    if not shown or shown["trip"] != trip_name or time.time() - shown["time"] > SHOWN_LIST_MINUTES * 60:
+        return None
+
+    return shown["items"].get(index)
 
 
 def is_receipt_details_command(text):
@@ -482,11 +509,13 @@ def is_receipt_details_command(text):
 
 def handle_receipt_details(user_key, text):
     """
-    「內容 3」: the translated receipt items saved with RECENT #3.
+    「內容 3」: the translated receipt items of record 3 in the list the
+    user saw last (EXPENSE or 明細, within 30 minutes); otherwise 明細 #3.
     「內容」: the newest record that has them (within the last 20).
     """
     number = DETAILS_PATTERN.match(text).group(2)
     trip_name = get_active_trip(user_key)
+    expense = None
 
     if number is None:
         expenses = recent_expenses(user_key, trip_name, 20)
@@ -505,12 +534,16 @@ def handle_receipt_details(user_key, text):
         if index < 1:
             return "請輸入編號，例如：內容 1"
 
-        expenses = recent_expenses(user_key, trip_name, max(10, index))
+        expense = shown_expense(user_key, trip_name, index)
 
-    if index > len(expenses):
-        return f"🧾 {bucket_label(trip_name)} 沒有第 {index} 筆。輸入「明細」看編號。"
+        if expense is None:
+            expenses = recent_expenses(user_key, trip_name, max(10, index))
 
-    expense = expenses[index - 1]
+    if expense is None:
+        if index > len(expenses):
+            return f"🧾 {bucket_label(trip_name)} 沒有第 {index} 筆。輸入「明細」看編號。"
+
+        expense = expenses[index - 1]
     item = expense.get("item", "")
     currency = str(expense.get("currency", "") or "").upper()
     original_price = to_number(expense.get("original_price", 0))

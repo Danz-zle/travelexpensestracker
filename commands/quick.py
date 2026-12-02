@@ -66,6 +66,9 @@ COMMAND_WORDS = [
     "deleteprice", "twprice", "cancel", "yesdelete", "confirmdelete"
 ]
 
+# Typo suggestions get a button only for commands that change nothing.
+SAFE_SUGGESTIONS = {"help", "status", "rate", "listprice", "mytrips", "expense", "budget", "recent"}
+
 # Words meaning "money" that carry no currency information.
 GENERIC_MONEY_WORDS = ["元", "塊", "块", "块钱", "塊錢"]
 
@@ -429,6 +432,15 @@ def handle_quick_record(user_key, platform, text):
         # Only asks (one tap); the exact words like 結束旅程 end it at once.
         if TRIP_END_HINT.search(text):
             return ask_end_trip(user_key)
+
+        # 「espenses」「recnet」: a one-word typo of a command.
+        command = looks_like_command(text.strip())
+
+        if command:
+            if command.lower() in SAFE_SUGGESTIONS:
+                return Reply(f"🤔 你是不是要輸入 {command}？", [(f"👉 {command}", command)])
+
+            return f"🤔 你是不是要輸入 {command}？請再輸入一次。"
 
         return (
             "🤔 看不懂這句。\n\n"
