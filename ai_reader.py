@@ -120,7 +120,8 @@ Decide what it shows and answer with JSON only:
 {"type": "receipt" | "price_tag" | "other",
  "item": string,
  "amount": number or null,
- "currency": ISO 4217 code or null}
+ "currency": ISO 4217 code or null,
+ "currency_symbol": string}
 
 Rules:
 - receipt: a till receipt, bill or invoice. "item" = the shop name, or the
@@ -142,6 +143,9 @@ Rules:
   A plain "$" with no country (no NT$, HK$, US$, S$ …) -> null: the bot
   then uses the currency of the current trip.
   null if you cannot tell.
+- "currency_symbol": exactly what is printed next to the amount
+  ("$", "HK$", "NT$", "¥", "円", "₩", "元", "฿" …), or "" if nothing is
+  printed. Do not guess here.
 - "amount" as a plain number (1200, not "1,200").
 """
 

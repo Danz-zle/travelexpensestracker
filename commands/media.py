@@ -23,7 +23,8 @@ from ai_reader import (
     read_voice,
 )
 from config import SUPPORTED_CURRENCIES
-from commands.quick import ask_end_trip
+from commands.quick import ask_end_trip, trip_currency
+from formatters import is_default_trip
 from replies import Reply, as_reply
 from sheets_api import get_active_trip, list_expenses, list_taiwan_prices_from_sheet
 
@@ -193,6 +194,68 @@ def expense_line(item, amount, currency):
 # Photos
 # -------------------------
 
+# What is printed beside the price -> currency. Only these count as a
+# clear sign. "$", "元" or nothing are unclear: Hong Kong, Taiwan, US and
+# Singapore tags all use "$", Taiwan and China both use "元".
+CLEAR_SYMBOLS = [
+    ("NT$", "TWD"), ("NTD", "TWD"), ("TWD", "TWD"), ("新台幣", "TWD"), ("台幣", "TWD"),
+    ("HK$", "HKD"), ("HKD", "HKD"), ("港幣", "HKD"), ("港元", "HKD"),
+    ("US$", "USD"), ("USD", "USD"), ("S$", "SGD"), ("SGD", "SGD"),
+    ("RM", "MYR"), ("MYR", "MYR"), ("MOP", "MOP"),
+    ("JPY", "JPY"), ("円", "JPY"), ("₩", "KRW"), ("원", "KRW"), ("KRW", "KRW"),
+    ("฿", "THB"), ("บาท", "THB"), ("THB", "THB"), ("€", "EUR"), ("EUR", "EUR"),
+    ("₫", "VND"), ("VND", "VND"), ("₱", "PHP"), ("PHP", "PHP"),
+    ("RMB", "CNY"), ("CNY", "CNY"), ("人民幣", "CNY"),
+]
+
+
+def symbol_currency(symbol, guess):
+    """Currency from a clear symbol, else None. ¥ is JPY unless the AI saw CNY."""
+    text = str(symbol or "").strip().upper()
+
+    if not text:
+        return None
+
+    for sign, code in CLEAR_SYMBOLS:
+        if sign.upper() in text and code in SUPPORTED_CURRENCIES:
+            return code
+
+    if "¥" in text or "￥" in text:
+        return guess if guess in ("JPY", "CNY") else "JPY"
+
+    return None
+
+
+def photo_currency(user_key, result):
+    """
+    (currency or None, note) for a photo:
+    1. a clear symbol on the photo (NT$, HK$, ¥, ₩ …);
+    2. otherwise, on a trip, the trip's currency (a "$" tag in Hong Kong);
+    3. otherwise the AI's guess, marked as a guess;
+    4. otherwise None (the usual rules apply when recording).
+    """
+    guess = clean_currency(result.get("currency"))
+    clear = symbol_currency(result.get("currency_symbol"), guess)
+
+    if clear:
+        return clear, ""
+
+    try:
+        trip_name = get_active_trip(user_key)
+        on_trip = not is_default_trip(trip_name)
+        code = trip_currency(list_expenses(user_key, trip_name), trip_name) if on_trip else None
+    except Exception as e:
+        print("Photo currency: trip not read:", type(e).__name__)
+        code = None
+
+    if code:
+        return code, f"\n（標籤沒寫清楚幣別，用本趟幣別 {code}）"
+
+    if guess:
+        return guess, f"\n（標籤沒寫清楚幣別，判斷為 {guess}；不對請取消）"
+
+    return None, "\n（看不出幣別，記帳時會用目前的幣別）"
+
 def handle_photo(user_key, data, mime_type):
     try:
         result = read_photo(data, mime_type)
@@ -202,7 +265,6 @@ def handle_photo(user_key, data, mime_type):
     kind = str(result.get("type") or "").lower()
     item = clean_item(result.get("item"))
     amount = clean_amount(result.get("amount"))
-    currency = clean_currency(result.get("currency"))
 
     if kind not in ("receipt", "price_tag") or not amount:
         return (
@@ -213,9 +275,10 @@ def handle_photo(user_key, data, mime_type):
     if not item:
         item = "收據" if kind == "receipt" else "商品"
 
+    currency, currency_note = photo_currency(user_key, result)
+
     shown = f"{amount:,.0f}" if amount == int(amount) else f"{amount:,.2f}"
     money = f"{currency} {shown}" if currency else shown
-    currency_note = "" if currency else "\n（看不出幣別，會用目前旅程的幣別）"
 
     money_part = f" {currency} {amount_text(amount)}" if currency else f" {amount_text(amount)}"
     record_item = shorten_to_bytes(item, money_part)
