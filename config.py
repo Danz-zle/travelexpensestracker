@@ -18,13 +18,15 @@ GEMINI_MODELS = [
     if m.strip()
 ]
 
-# Voice uses a stronger model first (Flash hears brand and snack names
-# better than Flash-Lite); the Lite models are the fallback.
+# Voice models, tried in order. Flash-Lite first: it answers in about 1 s
+# and, with the word list, heard 乖乖 right (owner's test 2 Dec 2026).
+# gemini-3.8-flash was tried first on 2 Dec 12:31-12:47 and on the free
+# tier it answered "503 high demand" or hung every time, so it is not used.
 GEMINI_VOICE_MODELS = [
     m.strip()
     for m in os.environ.get(
         "GEMINI_VOICE_MODELS",
-        "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+        "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
     ).split(",")
     if m.strip()
 ]

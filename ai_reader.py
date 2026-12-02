@@ -29,7 +29,10 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 # Keep the whole webhook well under the server's 60 s limit
 # (gunicorn.conf.py): download + Gemini + Google Sheets.
 DOWNLOAD_TIMEOUT = 10
-GEMINI_TIMEOUT = 20
+# All Gemini tries for one message share 25 s; one try gets at most 12 s,
+# so a hanging model still leaves time for the next one.
+GEMINI_TOTAL_SECONDS = 25
+GEMINI_TRY_SECONDS = 12
 
 MAX_FILE_BYTES = 15 * 1024 * 1024   # Gemini inline limit is 20 MB per request
 MAX_VOICE_SECONDS = 60
@@ -181,7 +184,7 @@ Rules:
 # Common things Taiwanese travellers buy or pay for. Combined with the
 # user's own item names (commands/media.py) as hints for voice.
 COMMON_WORDS = [
-    "Air Jordan", "Nike", "Adidas", "New Balance", "Onitsuka Tiger", "ASICS",
+    "Air Jordan", "AJ 球鞋", "Nike", "Adidas", "New Balance", "Onitsuka Tiger", "ASICS",
     "AirPods", "AirPods Pro", "iPhone", "iPad", "Switch", "Sony", "Dyson",
     "Uniqlo", "GU", "無印良品", "Bic Camera", "唐吉訶德", "松本清", "大國藥妝",
     "7-11", "全家", "Lawson", "星巴克", "麥當勞", "一蘭拉麵", "壽司", "燒肉",
@@ -231,20 +234,30 @@ def ask_gemini(prompt, data, mime_type, models=None):
 
     # The next model is tried when one is gone (404), does not accept the
     # request (400), is over its free daily quota (429) or is busy (5xx).
-    # Not after a timeout (no time left) or a key problem (401 / 403).
+    # Also after a timeout, while time is left. Not after a key problem
+    # (401 / 403).
+    deadline = time.time() + GEMINI_TOTAL_SECONDS
+
     for model in (models or GEMINI_MODELS):
         started = time.time()
+        left = deadline - started
+
+        if left < 3:
+            break
 
         try:
             response = requests.post(
                 GEMINI_URL.format(model=model),
                 headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
                 json=body,
-                timeout=GEMINI_TIMEOUT
+                timeout=min(GEMINI_TRY_SECONDS, left)
             )
         except requests.Timeout:
+            # A model that hangs (seen 2 Dec: gemini-3.8-flash under high
+            # demand) is skipped; the next one gets the time that is left.
             print("Gemini error:", model, "timeout")
-            raise AIUnavailable("timeout")
+            reason = "timeout"
+            continue
         except Exception as e:
             print("Gemini error:", model, type(e).__name__)
             raise AIUnavailable("error")
