@@ -144,8 +144,11 @@ Rules:
 - other: no readable price.
 - Write "item" in Traditional Chinese (Taiwan), at most 20 characters, no
   digits for the price inside it. Product brands and model names that are
-  written in Latin letters stay as printed (Sony, SK-II, WH-1000XM6);
-  Japanese or Korean script is always translated.
+  written in Latin letters stay as printed (Sony, SK-II, WH-1000XM6).
+  NEVER output hiragana, katakana or hangul in "item", "what" or item
+  names: use the Chinese brand name Taiwanese know (メンソレータム ->
+  曼秀雷敦, ロート -> 樂敦, サロンパス -> 撒隆巴斯, ニチバン -> 米佳膚),
+  otherwise write the brand in Latin letters (ロイヒ -> Roihi).
 - "currency" from symbols or language: ¥ / 円 -> JPY, ₩ / 원 -> KRW,
   ฿ / บาท -> THB, NT$ or a Taiwanese receipt -> TWD, HK$ -> HKD,
   S$ -> SGD, RM -> MYR, ₫ -> VND, ₱ -> PHP, € -> EUR, US$ -> USD,
