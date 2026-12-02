@@ -21,3 +21,8 @@ PENDING_TRIP_CHECK = {}
 # {"item", "currency" (or None), "amount", "details", "time"}. Saved with
 # the expense (column J) when the tap records that same item and amount.
 PENDING_RECEIPT_DETAILS = {}
+
+# Several price tags read from one photo: {"time", "currency", "entries"
+# (numbered products with their button texts), "recorded" (numbers)}.
+# 「其他價格」 shows the ones not yet recorded, for 30 minutes.
+PENDING_PRODUCTS = {}

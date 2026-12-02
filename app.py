@@ -41,10 +41,14 @@ from commands.quick import (
 )
 from commands.media import (
     failed_reply,
+    handle_other_prices,
     handle_photo,
     handle_photo_cancel,
     handle_voice,
-    is_photo_cancel
+    is_other_prices,
+    is_photo_cancel,
+    telegram_keyboard_after_tap,
+    track_product_tap
 )
 
 app = Flask(__name__)
@@ -112,9 +116,10 @@ def send_telegram_message(chat_id, reply):
         print("Telegram send error:", type(e).__name__)
 
 
-def telegram_button_tapped(callback_id, chat_id, message_id):
+def telegram_button_tapped(callback_id, chat_id, message_id, data="", markup=None):
     """Stop the spinner on the button and remove the buttons, so each
-    button can only be used once."""
+    button can only be used once. A several-price-tags message keeps
+    the buttons of the products not handled yet."""
     try:
         requests.post(
             TELEGRAM_BASE_URL + "/answerCallbackQuery",
@@ -125,7 +130,11 @@ def telegram_button_tapped(callback_id, chat_id, message_id):
         if chat_id and message_id:
             requests.post(
                 TELEGRAM_BASE_URL + "/editMessageReplyMarkup",
-                json={"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": []}},
+                json={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "reply_markup": {"inline_keyboard": telegram_keyboard_after_tap(markup, data)},
+                },
                 timeout=10
             )
     except Exception as e:
@@ -200,7 +209,8 @@ def handle_text_message(user_key, platform, text):
     could record the same expense twice.
     """
     try:
-        return route_text_message(user_key, platform, text)
+        reply = route_text_message(user_key, platform, text)
+        return track_product_tap(user_key, platform, text, reply)
     except SheetsUnavailable as e:
         print("Sheets unavailable during:", e)
         return SHEETS_UNAVAILABLE_REPLY
@@ -292,6 +302,8 @@ def route_text_message(user_key, platform, text):
 
     if is_photo_cancel(text):
         return handle_photo_cancel(user_key)
+    if is_other_prices(text):
+        return handle_other_prices(user_key)
     if is_cancel_command(text):
         return handle_cancel(user_key)
     if is_yesdelete_command(text):
@@ -400,7 +412,10 @@ def telegram_webhook():
     if callback:
         message = callback.get("message") or {}
         chat_id = (message.get("chat") or {}).get("id")
-        telegram_button_tapped(callback.get("id"), chat_id, message.get("message_id"))
+        telegram_button_tapped(
+            callback.get("id"), chat_id, message.get("message_id"),
+            callback.get("data", ""), message.get("reply_markup")
+        )
 
         if chat_id is not None:
             reply = handle_text_message(f"telegram:{chat_id}", "Telegram", callback.get("data", ""))

@@ -26,7 +26,8 @@ from config import SUPPORTED_CURRENCIES
 from commands.quick import ask_end_trip, trip_currency
 from formatters import is_default_trip
 from replies import Reply, as_reply
-from state import PENDING_RECEIPT_DETAILS
+from currency_utils import taiwan_price_only
+from state import PENDING_PRODUCTS, PENDING_RECEIPT_DETAILS
 from sheets_api import get_active_trip, list_expenses, list_taiwan_prices_from_sheet
 
 # Voice hints: the user's own item names and the saved Taiwan-price items,
@@ -73,6 +74,7 @@ def is_photo_cancel(text):
 def handle_photo_cancel(user_key=None):
     if user_key:
         PENDING_RECEIPT_DETAILS.pop(user_key, None)
+        PENDING_PRODUCTS.pop(user_key, None)
 
     return "👌 好的，沒有記錄。"
 
@@ -329,30 +331,205 @@ def price_products(result):
     return products[:MAX_PRODUCTS]
 
 
-def several_products_reply(products, currency, currency_note):
-    """One reply for several price tags: 🔍 比價 N / ✅ 記帳 N per product."""
-    lines = []
-    buttons = []
+PRODUCTS_MINUTES = 30
+OTHER_PRICES = "其他價格"
+OTHER_PRICES_LABEL = "🏷️ 其他價格"
+PRODUCT_LABEL = re.compile(r"^(🔍 比價|✅ 記帳) (\d+)$")
+
+
+def product_entries(products, currency):
+    """Numbered products with the exact text each button sends."""
+    entries = []
     compare_room = MAX_BUTTON_BYTES - len("比價 ".encode("utf-8"))
 
     for n, (name, amount, what) in enumerate(products, start=1):
+        money_part = f" {currency} {amount_text(amount)}" if currency else f" {amount_text(amount)}"
+        entries.append({
+            "n": n,
+            "name": name,
+            "amount": amount,
+            "what": what,
+            "record": expense_line(shorten_to_bytes(name, money_part), amount, currency),
+            "compare": f"比價 {expense_line(shorten_to_bytes(name, money_part, compare_room), amount, currency)}",
+        })
+
+    return entries
+
+
+def products_reply(entries, currency, heading):
+    lines = []
+    buttons = []
+
+    for entry in entries:
+        amount = entry["amount"]
         shown = f"{amount:,.0f}" if amount == int(amount) else f"{amount:,.2f}"
         money = f"{currency} {shown}" if currency else shown
-        lines.append(f"{n}. {name}  {money}" + (f"\n   💡 {what}" if what else ""))
-
-        money_part = f" {currency} {amount_text(amount)}" if currency else f" {amount_text(amount)}"
-        buttons.append((f"🔍 比價 {n}", f"比價 {expense_line(shorten_to_bytes(name, money_part, compare_room), amount, currency)}"))
-        buttons.append((f"✅ 記帳 {n}", expense_line(shorten_to_bytes(name, money_part), amount, currency)))
+        what = entry["what"]
+        lines.append(f"{entry['n']}. {entry['name']}  {money}" + (f"\n   💡 {what}" if what else ""))
+        buttons.append((f"🔍 比價 {entry['n']}", entry["compare"]))
+        buttons.append((f"✅ 記帳 {entry['n']}", entry["record"]))
 
     buttons.append(("取消", PHOTO_CANCEL))
 
     text = (
-        f"🏷️ 讀到 {len(products)} 個價格：{currency_note}\n\n"
+        heading + "\n\n"
         + "\n".join(lines) +
-        "\n\n按 🔍 比價 N 看跟台灣比，買了就按 ✅ 記帳 N。"
+        "\n\n按 🔍 比價 N 看跟台灣比，買了就按 ✅ 記帳 N，可以一個一個記。"
     )
 
     return Reply(text, buttons)
+
+
+def several_products_reply(products, currency, currency_note, user_key=None):
+    """One reply for several price tags: 🔍 比價 N / ✅ 記帳 N per product.
+    The list is kept for 30 minutes (in memory) so that, after one
+    product is handled, 「其他價格」 shows the ones not yet recorded
+    (LINE quick-reply buttons disappear after any tap)."""
+    entries = product_entries(products, currency)
+
+    if user_key:
+        PENDING_PRODUCTS[user_key] = {
+            "time": time.time(),
+            "currency": currency,
+            "entries": entries,
+            "recorded": set(),
+        }
+
+    return products_reply(entries, currency, f"🏷️ 讀到 {len(entries)} 個價格：{currency_note}")
+
+
+def pending_products(user_key):
+    pending = PENDING_PRODUCTS.get(user_key)
+
+    if pending and time.time() - pending["time"] > PRODUCTS_MINUTES * 60:
+        PENDING_PRODUCTS.pop(user_key, None)
+        return None
+
+    return pending
+
+
+def products_left(pending):
+    return [e for e in pending["entries"] if e["n"] not in pending["recorded"]]
+
+
+def is_other_prices(text):
+    return text.strip() in (OTHER_PRICES, "其他价格", OTHER_PRICES_LABEL)
+
+
+def handle_other_prices(user_key):
+    pending = pending_products(user_key)
+
+    if not pending:
+        return (
+            "🏷️ 價格清單已過期（超過 30 分鐘，或伺服器休息過）。\n"
+            "請再拍一次價格標籤，或直接打字：比價 商品 JPY 1200"
+        )
+
+    left = products_left(pending)
+
+    if not left:
+        PENDING_PRODUCTS.pop(user_key, None)
+        return "✅ 這張照片的商品都記好了。"
+
+    pending["time"] = time.time()
+
+    return products_reply(left, pending["currency"], f"🏷️ 還沒記帳的價格（{len(left)} 個）：")
+
+
+def track_product_tap(user_key, platform, text, reply):
+    """After a 比價 N / 記帳 N tap (or 🛒 買了 / 「台灣 450」 that follows
+    one), remember what was recorded and, on LINE, add a
+    🏷️ 其他價格 button while products are left. Never raises: the
+    expense is already saved at this point."""
+    try:
+        return _track_product_tap(user_key, platform, text, reply)
+    except Exception as e:
+        print("Product list error:", type(e).__name__)
+        return reply
+
+
+def _track_product_tap(user_key, platform, text, reply):
+    pending = pending_products(user_key)
+
+    if not pending:
+        return reply
+
+    text = (text or "").strip()
+    related = taiwan_price_only(text) is not None
+
+    for entry in pending["entries"]:
+        if text == entry["record"]:
+            pending["recorded"].add(entry["n"])
+            related = True
+        elif text == entry["compare"]:
+            related = True
+
+    # 🛒 買了 from a 比價 reply: "BUY <CUR> <amount> <item>".
+    parts = text.split(" ", 3)
+
+    if len(parts) == 4 and parts[0].upper() == "BUY":
+        amount = clean_amount(parts[2])
+        same = [
+            e for e in products_left(pending)
+            if e["amount"] == amount and (pending["currency"] or "").upper() == parts[1].upper()
+        ]
+
+        if len(same) == 1:
+            pending["recorded"].add(same[0]["n"])
+            related = True
+
+    left = products_left(pending)
+
+    if not left:
+        PENDING_PRODUCTS.pop(user_key, None)
+        return reply
+
+    if related and platform == "LINE":
+        reply = as_reply(reply)
+
+        if len(reply.buttons) < 13:
+            reply.buttons.append((OTHER_PRICES_LABEL, OTHER_PRICES))
+
+    return reply
+
+
+def telegram_keyboard_after_tap(markup, data):
+    """Telegram removes a message's buttons after a tap. On a several-
+    price-tags message keep the others: 記帳 N removes 比價 N and 記帳 N,
+    比價 N removes only itself, 取消 removes all. Returns the new
+    inline_keyboard ([] = no buttons)."""
+    buttons = [
+        (b.get("text", ""), b.get("callback_data"))
+        for row in (markup or {}).get("inline_keyboard") or []
+        for b in row
+    ]
+
+    if data == PHOTO_CANCEL or not any(PRODUCT_LABEL.match(label) for label, _ in buttons):
+        return []
+
+    tapped = next((label for label, value in buttons if value == data), None)
+    match = PRODUCT_LABEL.match(tapped or "")
+
+    if not match:
+        return []
+
+    n = match.group(2)
+    gone = {f"🔍 比價 {n}"}
+
+    if match.group(1) == "✅ 記帳":
+        gone.add(f"✅ 記帳 {n}")
+
+    kept = [(label, value) for label, value in buttons if label not in gone and value]
+
+    if not any(PRODUCT_LABEL.match(label) for label, _ in kept):
+        return []
+
+    rows = []
+
+    for i in range(0, len(kept), 4):
+        rows.append([{"text": label, "callback_data": value} for label, value in kept[i:i + 4]])
+
+    return rows
 
 
 def handle_photo(user_key, images):
@@ -377,7 +554,7 @@ def handle_photo(user_key, images):
     if len(products) >= 2:
         PENDING_RECEIPT_DETAILS.pop(user_key, None)
         currency, currency_note = photo_currency(user_key, result)
-        return several_products_reply(products, currency, currency_note.strip())
+        return several_products_reply(products, currency, currency_note.strip(), user_key)
 
     # A long receipt photographed without its bottom: no 合計, but the
     # lines can be read. Use their sum and say so clearly.
