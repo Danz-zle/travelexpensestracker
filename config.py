@@ -8,6 +8,16 @@ LINE_CHANNEL_ACCESS_TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN")
 
 TELEGRAM_BASE_URL = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}"
 
+# Photo and voice reading (ai_reader.py). Off until the key is set on
+# Render. Free tier of the Gemini API (no card). The second model is a
+# fallback when the first is retired or its free daily quota is used up.
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+GEMINI_MODELS = [
+    m.strip()
+    for m in os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",")
+    if m.strip()
+]
+
 # Create and show the LINE rich menu (menu.py). Picture approved by the
 # owner on 1 Dec 2026 (static/line_menu.png).
 LINE_RICH_MENU_ENABLED = True

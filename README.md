@@ -302,6 +302,19 @@ All expenses are stored in:
 
 Default
 
+## Photos and Voice (since 2 Dec 2026, Version 3.0)
+
+Reads photos and voice messages with Google's Gemini API, free tier (no card). Files: ai_reader.py (download from Telegram / LINE, Gemini call), commands/media.py (replies), gunicorn.conf.py (60 s request limit).
+
+* Off until the Render setting `GEMINI_API_KEY` is set (key from Google AI Studio, owner's Google account). Without it, a photo or voice gets 「照片和語音功能還沒開啟」 and nothing is downloaded. Optional `GEMINI_MODELS` (default `gemini-3.5-flash-lite,gemini-3.1-flash-lite`): the second model is used only when the first is retired (404) or its free daily quota is used up (429).
+* Photo (Telegram photo or image file; LINE image): Gemini returns receipt / price tag / other, item, amount, currency. The bot shows what it read with buttons ✅ 記帳, 🔍 比價, 取消 (price tags show 🔍 比價 first). NOTHING is saved until a button is tapped. The buttons send the same text a user would type (「一蘭拉麵 JPY 1200」, 「比價 一蘭拉麵 JPY 1200」), so currency rules, categories, the still-on-trip check and undo all apply, and the buttons still work after a restart. 取消 sends `PHOTO NO`.
+* Voice (Telegram voice / audio as audio/ogg etc.; LINE audio as audio/mp4), up to 60 s: Gemini returns what was heard and one action: expense, compare (with an optional Taiwan price), report (今天 … 本趟), end_trip, multiple, unclear. Expense, compare and report are handled exactly as the typed line (an expense is recorded at once, with ↩️ 取消這筆). end_trip only asks with the 🏁 button. multiple / unclear save nothing.
+* Replies start with 🎤 「what was heard」. Failures (quota, timeout, download, other) say so and save nothing. The bot shows typing dots (Telegram) or the loading animation (LINE) while reading.
+* Privacy: on the free tier Google may use what is sent to improve its products (accepted by the owner, 2 Dec 2026). The bot token is never printed in logs.
+* No sheet or Apps Script change. HELP shows the photo / voice lines only when the key is set.
+
+---
+
 ## Trip End (since 1 Dec 2026, Version 2.8)
 
 * Ending a trip (any word above) shows a closing summary: dates, total, category split, budget result; then Daily mode.
@@ -486,6 +499,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 3.0 (2 Dec 2026): photos and voice (Phase 3). Receipt and price-tag photos are read by the free Gemini API and shown with ✅ 記帳 / 🔍 比價 / 取消 buttons (nothing saved until tapped); voice messages are handled like the typed line. Off until GEMINI_API_KEY is set on Render. Request limit raised to 60 s (gunicorn.conf.py).
 
 Version 2.11 (2 Dec 2026): easier trip end after the guided LINE test. 🏁 結束旅程 button on the 本趟 report during a trip; loose wording like 「我回台灣了」 (no amount) asks with a 🏁 button instead of 看不懂; the 🏠 已回台灣：移到日常 button is now first on TWD records during a trip. Bot only, no sheet or Apps Script change.
 

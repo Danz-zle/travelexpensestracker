@@ -1,3 +1,4 @@
+import ai_reader
 from exchange import convert_currency
 
 from config import SUPPORTED_CURRENCIES
@@ -97,6 +98,19 @@ def handle_help():
         "💱 其他\n"
         "RATE JPY → 匯率\n"
         "STATUS → 目前狀態"
+        + media_help()
+    )
+
+
+def media_help():
+    """Shown only once photo and voice reading is switched on."""
+    if not ai_reader.is_enabled():
+        return ""
+
+    return (
+        "\n\n📷 照片 / 🎤 語音\n"
+        "拍收據或價格標籤 → 讀出金額，按 ✅ 記帳 或 🔍 比價\n"
+        "語音「拉麵 一千二」→ 直接記帳（可 ↩️ 取消）"
     )
 
 

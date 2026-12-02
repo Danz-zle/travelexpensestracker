@@ -12,6 +12,7 @@ from currency_utils import taiwan_price_only
 from replies import as_reply, line_quick_reply, telegram_markup
 from sheets_api import SheetsUnavailable
 import telegram_security
+import ai_reader
 import keep_awake
 import menu
 
@@ -36,6 +37,13 @@ from commands.quick import (
     is_currency_choice,
     is_record_button,
     is_undo_command
+)
+from commands.media import (
+    failed_reply,
+    handle_photo,
+    handle_photo_cancel,
+    handle_voice,
+    is_photo_cancel
 )
 
 app = Flask(__name__)
@@ -142,6 +150,27 @@ def send_line_message(reply_token, reply):
         print("LINE send error:", type(e).__name__)
 
 
+def show_working(platform, chat_id):
+    """Typing dots / loading animation while a photo or voice is read
+    (a few seconds). Never raises."""
+    try:
+        if platform == "Telegram":
+            requests.post(
+                TELEGRAM_BASE_URL + "/sendChatAction",
+                json={"chat_id": chat_id, "action": "typing"},
+                timeout=5
+            )
+        else:
+            requests.post(
+                "https://api.line.me/v2/bot/chat/loading/start",
+                headers={"Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}", "Content-Type": "application/json"},
+                json={"chatId": chat_id, "loadingSeconds": 20},
+                timeout=5
+            )
+    except Exception as e:
+        print("Working indicator error:", type(e).__name__)
+
+
 def verify_line_signature(body, signature):
     if not LINE_CHANNEL_SECRET:
         return False
@@ -179,9 +208,85 @@ def handle_text_message(user_key, platform, text):
         return UNEXPECTED_ERROR_REPLY
 
 
+def handle_media_message(user_key, platform, chat_id, kind, fetch, seconds=None):
+    """
+    A photo or voice message. fetch() returns (bytes, mime_type).
+    Always returns a reply, like handle_text_message.
+    """
+    try:
+        if not ai_reader.is_enabled():
+            return failed_reply(ai_reader.AINotConfigured())
+
+        if kind == "voice" and seconds and seconds > ai_reader.MAX_VOICE_SECONDS:
+            return handle_voice(user_key, platform, b"", None, seconds, handle_text_message)
+
+        show_working(platform, chat_id)
+        data, mime_type = fetch()
+
+        if kind == "photo":
+            return handle_photo(user_key, data, mime_type)
+
+        return handle_voice(user_key, platform, data, mime_type, seconds, handle_text_message)
+    except ai_reader.AIUnavailable as e:
+        return failed_reply(e)
+    except SheetsUnavailable as e:
+        print("Sheets unavailable during:", e)
+        return SHEETS_UNAVAILABLE_REPLY
+    except Exception as e:
+        print("Unexpected media error:", type(e).__name__, e)
+        return UNEXPECTED_ERROR_REPLY
+
+
+def telegram_media(message):
+    """(kind, fetch, seconds) for a Telegram photo / voice, else None."""
+    photos = message.get("photo")
+
+    if photos:
+        # Sizes come smallest first; the largest reads best.
+        file_id = photos[-1].get("file_id")
+        return "photo", lambda: (ai_reader.telegram_file(file_id), "image/jpeg"), None
+
+    document = message.get("document") or {}
+
+    if str(document.get("mime_type", "")).startswith("image/"):
+        file_id = document.get("file_id")
+        return "photo", lambda: (ai_reader.telegram_file(file_id), document["mime_type"]), None
+
+    voice = message.get("voice") or message.get("audio")
+
+    if voice:
+        file_id = voice.get("file_id")
+        mime_type = voice.get("mime_type") or "audio/ogg"
+        return "voice", lambda: (ai_reader.telegram_file(file_id), mime_type), voice.get("duration")
+
+    return None
+
+
+def line_media(message):
+    """(kind, fetch, seconds) for a LINE image / audio message, else None."""
+    message_id = message.get("id")
+    kind = message.get("type")
+
+    if kind == "image":
+        def fetch():
+            data, content_type = ai_reader.line_file(message_id)
+            return data, content_type if content_type.startswith("image/") else "image/jpeg"
+
+        return "photo", fetch, None
+
+    if kind == "audio":
+        # LINE voice messages are m4a (AAC in MP4).
+        seconds = (message.get("duration") or 0) / 1000
+        return "voice", lambda: (ai_reader.line_file(message_id)[0], "audio/mp4"), seconds
+
+    return None
+
+
 def route_text_message(user_key, platform, text):
     text = normalize_command_text(menu.menu_word(text or ""))
 
+    if is_photo_cancel(text):
+        return handle_photo_cancel()
     if is_cancel_command(text):
         return handle_cancel(user_key)
     if is_yesdelete_command(text):
@@ -298,7 +403,14 @@ def telegram_webhook():
         return jsonify({"ok": True})
 
     chat_id = message["chat"]["id"]
-    reply = handle_text_message(f"telegram:{chat_id}", "Telegram", message.get("text", ""))
+    media = telegram_media(message)
+
+    if media:
+        kind, fetch, seconds = media
+        reply = handle_media_message(f"telegram:{chat_id}", "Telegram", chat_id, kind, fetch, seconds)
+    else:
+        reply = handle_text_message(f"telegram:{chat_id}", "Telegram", message.get("text", ""))
+
     send_telegram_message(chat_id, reply)
     return jsonify({"ok": True})
 
@@ -324,6 +436,11 @@ def line_webhook():
             text = (event.get("postback") or {}).get("data", "")
         elif event.get("type") == "message" and event.get("message", {}).get("type") == "text":
             text = event["message"].get("text", "")
+        elif event.get("type") == "message" and line_media(event.get("message") or {}):
+            kind, fetch, seconds = line_media(event["message"])
+            reply = handle_media_message(f"line:{user_id}", "LINE", user_id, kind, fetch, seconds)
+            send_line_message(event.get("replyToken"), reply)
+            continue
         else:
             continue
 

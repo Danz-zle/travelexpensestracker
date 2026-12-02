@@ -1,0 +1,228 @@
+"""
+Photo and voice messages (Phase 3, 2 Dec 2026).
+
+- Photo (receipt or price tag): Gemini reads it, the bot shows what it
+  read with buttons ✅ 記帳 / 🔍 比價 / 取消. Nothing is saved until a
+  button is tapped; the buttons send the same text a user would type
+  (「拉麵 JPY 1200」, 「比價 拉麵 JPY 1200」), so all the usual checks,
+  categories and undo apply, and the buttons still work after a restart.
+- Voice: Gemini turns it into one line the bot already understands and
+  the bot handles it as if it had been typed (an expense is recorded at
+  once with its ↩️ 取消這筆 button, like a typed one). The reply starts
+  with what was heard.
+"""
+
+import re
+
+from ai_reader import (
+    AINotConfigured,
+    AIUnavailable,
+    MAX_VOICE_SECONDS,
+    read_photo,
+    read_voice,
+)
+from config import SUPPORTED_CURRENCIES
+from commands.quick import ask_end_trip
+from replies import Reply, as_reply
+
+PHOTO_CANCEL = "PHOTO NO"
+
+REPORT_WORDS = {"今天", "昨天", "本週", "本月", "上個月", "本趟"}
+
+# Words that would make a typed line mean something else.
+LEADING_COMMAND = re.compile(r"^(比價|比价|compare|check|cmp|spent|/)\s*", re.IGNORECASE)
+
+MAX_BUTTON_BYTES = 64
+
+NOT_ENABLED_REPLY = (
+    "📷🎤 照片和語音功能還沒開啟。\n"
+    "先用打字：拉麵 1200"
+)
+
+FAILED_REPLY = {
+    "quota": "⚠️ 今天的免費 AI 額度用完了（明天下午自動恢復）。\n先用打字：拉麵 1200",
+    "timeout": "⚠️ AI 讀取太久，這次沒有記錄。請再傳一次，或用打字：拉麵 1200",
+    "too_big": "⚠️ 檔案太大，請傳小一點的照片或短一點的語音。",
+    "download": "⚠️ 下載檔案失敗，這次沒有記錄。請再傳一次。",
+    "error": "⚠️ AI 讀取失敗，這次沒有記錄。請再傳一次，或用打字：拉麵 1200",
+}
+
+VOICE_TOO_LONG_REPLY = f"🎤 語音太長了（上限 {MAX_VOICE_SECONDS} 秒）。一次說一筆就好，例如「拉麵 一千二」。"
+
+VOICE_HELP = (
+    "可以這樣說：\n"
+    "・「拉麵 一千二」→ 記帳\n"
+    "・「比價 耳機 三萬日幣」→ 比價\n"
+    "・「今天花多少」→ 統計"
+)
+
+
+def is_photo_cancel(text):
+    return text.strip().upper() == PHOTO_CANCEL
+
+
+def handle_photo_cancel():
+    return "👌 好的，沒有記錄。"
+
+
+def failed_reply(error):
+    if isinstance(error, AINotConfigured):
+        return NOT_ENABLED_REPLY
+
+    return FAILED_REPLY.get(str(error), FAILED_REPLY["error"])
+
+
+# -------------------------
+# Cleaning what Gemini read
+# -------------------------
+
+def clean_amount(value):
+    try:
+        amount = float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+    return amount if 0 < amount < 100_000_000 else None
+
+
+def amount_text(amount):
+    if amount == int(amount):
+        return str(int(amount))
+
+    return f"{amount:.2f}".rstrip("0").rstrip(".")
+
+
+def clean_currency(value):
+    code = str(value or "").strip().upper()
+    return code if code in SUPPORTED_CURRENCIES else None
+
+
+def clean_item(value):
+    item = re.sub(r"\s+", " ", str(value or "")).strip()
+    item = LEADING_COMMAND.sub("", item).strip(" ,，:：-")
+    return item[:30]
+
+
+def shorten_to_bytes(item, rest, limit=MAX_BUTTON_BYTES):
+    """Shorten the item so that "item + rest" fits a button (64 bytes)."""
+    while item and len(f"{item}{rest}".encode("utf-8")) > limit:
+        item = item[:-1]
+
+    return item.strip()
+
+
+def expense_line(item, amount, currency):
+    """The line a user would type: 「拉麵 JPY 1200」 or 「拉麵 1200」."""
+    money = f"{currency} {amount_text(amount)}" if currency else amount_text(amount)
+    return f"{item} {money}"
+
+
+# -------------------------
+# Photos
+# -------------------------
+
+def handle_photo(user_key, data, mime_type):
+    try:
+        result = read_photo(data, mime_type)
+    except (AINotConfigured, AIUnavailable) as e:
+        return failed_reply(e)
+
+    kind = str(result.get("type") or "").lower()
+    item = clean_item(result.get("item"))
+    amount = clean_amount(result.get("amount"))
+    currency = clean_currency(result.get("currency"))
+
+    if kind not in ("receipt", "price_tag") or not amount:
+        return (
+            "📷 這張照片看不出價格。\n"
+            "請拍收據或價格標籤，或直接打字：拉麵 1200"
+        )
+
+    if not item:
+        item = "收據" if kind == "receipt" else "商品"
+
+    shown = f"{amount:,.0f}" if amount == int(amount) else f"{amount:,.2f}"
+    money = f"{currency} {shown}" if currency else shown
+    currency_note = "" if currency else "\n（看不出幣別，會用目前旅程的幣別）"
+
+    money_part = f" {currency} {amount_text(amount)}" if currency else f" {amount_text(amount)}"
+    record_item = shorten_to_bytes(item, money_part)
+    compare_item = shorten_to_bytes(item, money_part, MAX_BUTTON_BYTES - len("比價 ".encode("utf-8")))
+
+    record_button = ("✅ 記帳", expense_line(record_item, amount, currency))
+    compare_button = ("🔍 比價", f"比價 {expense_line(compare_item, amount, currency)}")
+    cancel_button = ("取消", PHOTO_CANCEL)
+
+    if kind == "receipt":
+        text = (
+            f"🧾 讀到收據：\n{item}  {money}{currency_note}\n\n"
+            "沒錯就按 ✅ 記帳（金額不對請取消後用打字）。"
+        )
+        buttons = [record_button, compare_button, cancel_button]
+    else:
+        text = (
+            f"🏷️ 讀到價格：\n{item}  {money}{currency_note}\n\n"
+            "按 🔍 比價 看跟台灣比划不划算，買了就按 ✅ 記帳。"
+        )
+        buttons = [compare_button, record_button, cancel_button]
+
+    return Reply(text, buttons)
+
+
+# -------------------------
+# Voice
+# -------------------------
+
+def voice_line(result):
+    """The typed line for what was said, or None."""
+    kind = str(result.get("type") or "").lower()
+    item = clean_item(result.get("item"))
+    amount = clean_amount(result.get("amount"))
+    currency = clean_currency(result.get("currency"))
+
+    if kind == "expense" and item and amount:
+        return expense_line(item, amount, currency)
+
+    if kind == "compare" and item and amount:
+        line = f"比價 {expense_line(item, amount, currency)}"
+        taiwan = clean_amount(result.get("taiwan_price"))
+
+        if taiwan:
+            line += f" 台灣 {amount_text(taiwan)}"
+
+        return line
+
+    if kind == "report" and result.get("period") in REPORT_WORDS:
+        return result["period"]
+
+    return None
+
+
+def handle_voice(user_key, platform, data, mime_type, seconds, run_text):
+    """run_text(user_key, platform, text) handles a typed line (app.py)."""
+    if seconds and seconds > MAX_VOICE_SECONDS:
+        return VOICE_TOO_LONG_REPLY
+
+    try:
+        result = read_voice(data, mime_type)
+    except (AINotConfigured, AIUnavailable) as e:
+        return failed_reply(e)
+
+    heard = re.sub(r"\s+", " ", str(result.get("heard") or "")).strip()[:80]
+    heard_line = f"🎤 「{heard}」\n\n" if heard else ""
+    kind = str(result.get("type") or "").lower()
+
+    if kind == "end_trip":
+        reply = as_reply(ask_end_trip(user_key))
+        return Reply(heard_line + reply.text, reply.buttons)
+
+    if kind == "multiple":
+        return heard_line + "一次說一筆比較準確，例如「拉麵 一千二」，再說下一筆。"
+
+    line = voice_line(result)
+
+    if not line:
+        return heard_line + "🤔 不確定要做什麼，這次沒有記錄。\n" + VOICE_HELP
+
+    reply = as_reply(run_text(user_key, platform, line))
+    return Reply(heard_line + reply.text, reply.buttons)

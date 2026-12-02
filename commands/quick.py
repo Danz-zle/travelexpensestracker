@@ -248,6 +248,20 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
     )
 
 
+def ask_end_trip(user_key):
+    """Ask before ending the trip (one tap). Used for loose wording such
+    as 「我回台灣了」 and for voice messages."""
+    trip_name = get_active_trip(user_key)
+
+    if is_default_trip(trip_name):
+        return "🏠 目前已經是日常模式。"
+
+    return Reply(
+        f"🏁 要結束「{trip_name}」旅程，回到日常模式嗎？",
+        [("🏁 結束旅程", "結束旅程")]
+    )
+
+
 def handle_quick_record(user_key, platform, text):
     item, amount, currency, problem = parse_quick(text)
 
@@ -255,15 +269,7 @@ def handle_quick_record(user_key, platform, text):
         # 「我回台灣了」「旅程結束了」: offer to end the trip instead of 看不懂.
         # Only asks (one tap); the exact words like 結束旅程 end it at once.
         if TRIP_END_HINT.search(text):
-            trip_name = get_active_trip(user_key)
-
-            if is_default_trip(trip_name):
-                return "🏠 目前已經是日常模式。"
-
-            return Reply(
-                f"🏁 要結束「{trip_name}」旅程，回到日常模式嗎？",
-                [("🏁 結束旅程", "結束旅程")]
-            )
+            return ask_end_trip(user_key)
 
         return (
             "🤔 看不懂這句。\n\n"
