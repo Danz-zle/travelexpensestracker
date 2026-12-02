@@ -92,6 +92,71 @@ def clean_amount(value):
     return amount if 0 < amount < 100_000_000 else None
 
 
+CN_DIGITS = {
+    "零": 0, "〇": 0, "一": 1, "壹": 1, "二": 2, "兩": 2, "两": 2, "貳": 2,
+    "三": 3, "參": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+}
+CN_UNITS = {"十": 10, "拾": 10, "百": 100, "佰": 100, "千": 1000, "仟": 1000}
+CN_TENTHOUSAND = {"萬", "万"}
+SPOKEN_EXTRA = re.compile(r"(塊錢|塊|块钱|块|元|圓|円|日幣|日圓|台幣|港幣|韓元|韓幣|美金|泰銖|人民幣|歐元|左右|大概|約)")
+
+
+def spoken_amount(text):
+    """
+    The amount as spoken, by fixed rules (not left to the AI):
+    一百五 = 150, 一千二 = 1200, 一萬八 = 18000, 一百零五 = 105,
+    三千五百 = 3500, 二十五 = 25, 1500 = 1500, 1萬5 = 15000.
+    None when it cannot be read with certainty (e.g. 一點五, 半).
+    """
+    cleaned = SPOKEN_EXTRA.sub("", str(text or "")).replace(",", "").replace(" ", "")
+
+    if not cleaned or not re.fullmatch(r"[\d.零〇一壹二兩两貳三參四五六七八九十拾百佰千仟萬万]+", cleaned):
+        return None
+
+    if re.fullmatch(r"\d+(\.\d+)?", cleaned):
+        return clean_amount(cleaned)
+
+    if "." in cleaned:
+        return None
+
+    total = 0          # finished 萬 groups
+    section = 0        # below 萬
+    number = None      # digit waiting for its unit
+    last_unit = None   # unit just before a trailing digit
+    zero = False       # 零 seen after the last unit (一百零五)
+
+    for token in re.findall(r"\d+|.", cleaned):
+        if token.isdigit():
+            number = int(token)
+        elif token in CN_DIGITS:
+            if CN_DIGITS[token] == 0:
+                zero = True
+                number = None
+            else:
+                number = CN_DIGITS[token]
+        elif token in CN_TENTHOUSAND:
+            section += number or 0
+            total += (section or 1) * 10000
+            section, number, last_unit, zero = 0, None, 10000, False
+        else:
+            section += (1 if number is None else number) * CN_UNITS[token]
+            number, last_unit, zero = None, CN_UNITS[token], False
+
+    if number is not None:
+        # Colloquial short form: the last digit belongs to the next lower
+        # place (一百五 = 150, 一萬八 = 18000), unless 零 came before it.
+        if last_unit and last_unit >= 100 and not zero and number < 10:
+            number *= last_unit // 10
+        section += number
+
+    return clean_amount(total + section)
+
+
+def said_or(result, said_key, number_key):
+    """The spoken amount if it can be read, else the AI's number."""
+    return spoken_amount(result.get(said_key)) or clean_amount(result.get(number_key))
+
+
 def amount_text(amount):
     if amount == int(amount):
         return str(int(amount))
@@ -184,7 +249,7 @@ def voice_line(result):
     """The typed line for what was said, or None."""
     kind = str(result.get("type") or "").lower()
     item = clean_item(result.get("item"))
-    amount = clean_amount(result.get("amount"))
+    amount = said_or(result, "amount_said", "amount")
     currency = clean_currency(result.get("currency"))
 
     if kind == "expense" and item and amount:
@@ -192,7 +257,7 @@ def voice_line(result):
 
     if kind == "compare" and item and amount:
         line = f"比價 {expense_line(item, amount, currency)}"
-        taiwan = clean_amount(result.get("taiwan_price"))
+        taiwan = said_or(result, "taiwan_said", "taiwan_price")
 
         if taiwan:
             line += f" 台灣 {amount_text(taiwan)}"

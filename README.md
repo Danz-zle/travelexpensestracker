@@ -501,6 +501,8 @@ YUAN
 
 # Current Version
 
+Version 3.3 (2 Dec 2026): voice amounts are converted by fixed rules from the words as spoken (Gemini returns "amount_said"; commands/media.spoken_amount: 一百五 = 150, 一千二 = 1200, 一萬八 = 18000, 一百零五 = 105), because Gemini turned 「一百五」 into 1500 (owner's Telegram test 13:10). The 🎤 line shows numbers as spoken. Photos: a plain "$" without a country is treated as unknown currency (trip currency used), because a Hong Kong price tag was read as TWD.
+
 Version 3.2 (2 Dec 2026): voice back to Flash-Lite first (gemini-3.8-flash was overloaded on the free tier: 503 or hanging, so Telegram voice timed out); a model that hangs is now skipped and the next one tried; "AJ 球鞋" added to the word list. Later the same day: voice keeps the brand with the product (「Adidas Stan Smith」 was saved as "Stan Smith"), and "Nike Air", "Air Force 1", "Air Max", "Stan Smith" added to the word list.
 
 Version 3.1 (2 Dec 2026): EXPENSE shows foreign expenses as 「藥妝店 JPY 39,315 ≈ NT$8,084」 (like RECENT). Voice: stronger model (gemini-3.8-flash, Flash-Lite as fallback) and a word list from the user's own items, saved price items and common brands / snacks, after the owner's test (「Air Jordan」 heard as AirPods, 「乖乖」 as 妖怪屋).

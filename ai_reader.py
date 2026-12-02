@@ -139,6 +139,8 @@ Rules:
   ฿ / บาท -> THB, NT$ or a Taiwanese receipt -> TWD, HK$ -> HKD,
   S$ -> SGD, RM -> MYR, ₫ -> VND, ₱ -> PHP, € -> EUR, US$ -> USD,
   Chinese mainland 元 / ¥ with simplified Chinese -> CNY.
+  A plain "$" with no country (no NT$, HK$, US$, S$ …) -> null: the bot
+  then uses the currency of the current trip.
   null if you cannot tell.
 - "amount" as a plain number (1200, not "1,200").
 """
@@ -150,12 +152,15 @@ Hokkien, Japanese or a mix. Answer with JSON only:
  "type": "expense" | "compare" | "report" | "end_trip" | "multiple" | "unclear",
  "item": string or null,
  "amount": number or null,
+ "amount_said": string or null,
  "currency": ISO 4217 code or null,
  "taiwan_price": number or null,
+ "taiwan_said": string or null,
  "period": "今天" | "昨天" | "本週" | "本月" | "上個月" | "本趟" | null}
 
 Rules:
-- "heard": what was said, written in Traditional Chinese (Taiwan).
+- "heard": what was said, written in Traditional Chinese (Taiwan). Write
+  numbers exactly as spoken (一百五 stays 一百五, 1500 stays 1500).
 - expense: they spent money ("拉麵 一千二", "計程車三千日幣").
 - compare: they ask whether something is cheaper than in Taiwan, or say
   比價 / 划算嗎 ("比價 耳機 三萬日幣 台灣九千").
@@ -168,8 +173,12 @@ Rules:
 - "item" in Traditional Chinese, short, no amount inside it. Keep the
   brand together with the product exactly as said ("Adidas Stan Smith",
   "Nike Air Force 1"), never drop the brand.
-- Chinese numbers to digits: 一千二 = 1200, 三千五 = 3500,
-  一萬八 = 18000, 兩百 = 200, 三萬 = 30000.
+- "amount_said": the amount exactly as spoken, number words only, no
+  currency words ("一百五", "一千二", "兩萬", "1500", "三千五百").
+  "taiwan_said": the same for the Taiwan price.
+- "amount" / "taiwan_price": the same amounts in digits. A digit after a
+  unit is the next lower place: 一百五 = 150, 兩百八 = 280,
+  一千二 = 1200, 三千五 = 3500, 一萬八 = 18000; 一百零五 = 105.
 - "currency" only when a currency is said: 日幣 / 日圓 / 円 / yen -> JPY,
   韓元 / 韓幣 -> KRW, 泰銖 -> THB, 台幣 -> TWD, 美金 -> USD,
   港幣 -> HKD, 人民幣 -> CNY, 歐元 -> EUR. 元 / 塊 alone -> null.
