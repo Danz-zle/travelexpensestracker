@@ -123,6 +123,7 @@ Decide what it shows and answer with JSON only:
  "currency": ISO 4217 code or null,
  "currency_symbol": string,
  "what": string or null,
+ "products": [{"name": string, "amount": number, "what": string}],
  "items": [{"name": string, "qty": number, "amount": number}]}
 
 Rules:
@@ -159,6 +160,11 @@ Rules:
 - "what" (price_tag only, else null): what this product is and what it is
   for, in Traditional Chinese (Taiwan), at most 25 characters
   (e.g. "眼藥水，舒緩眼睛疲勞", "酸痛貼布，肩頸腰痛用", "抹茶口味巧克力餅乾").
+- "products" (price_tag only, else []): when the photo shows SEVERAL
+  products with their own prices (several tags, a shelf, a menu), list
+  each, at most 5, biggest / clearest first: "name" as for "item",
+  "amount" its tax-included price, "what" as below. "item" / "amount" /
+  "what" are then the first product. One product only: [].
 - "items" (receipt only, else []): every purchased line in order, at most
   40. "name": the product translated into Traditional Chinese (Taiwan),
   brand and model kept, short (e.g. "合利他命 EX Plus", "休足時間 腳底貼",
@@ -235,8 +241,24 @@ COMMON_WORDS = [
 ]
 
 
-def read_photo(data, mime_type):
-    return ask_gemini(PHOTO_PROMPT, data, mime_type or "image/jpeg")
+MAX_PHOTOS = 5
+
+GROUP_PROMPT = """You get {n} photos sent together, in this order.
+- If they are parts of ONE long receipt (top to bottom, possibly
+  overlapping): answer as ONE receipt. List every purchased line once (a
+  line visible in two photos counts once), and take the total from the
+  photo that shows 合計 / Total.
+- Otherwise (several price tags or products): answer as price_tag and put
+  every product from all photos in "products".
+
+"""
+
+
+def read_photo(images):
+    """images: [(bytes, mime_type)], 1 to MAX_PHOTOS, in the order sent."""
+    images = images[:MAX_PHOTOS]
+    prompt = PHOTO_PROMPT if len(images) == 1 else GROUP_PROMPT.format(n=len(images)) + PHOTO_PROMPT
+    return ask_gemini(prompt, [(data, mime or "image/jpeg") for data, mime in images])
 
 
 def read_voice(data, mime_type, hints=()):
@@ -251,21 +273,26 @@ def read_voice(data, mime_type, hints=()):
 
     prompt = VOICE_PROMPT + "\nWords this traveller often uses:\n" + "、".join(words[:120]) + "\n"
 
-    return ask_gemini(prompt, data, mime_type or "audio/ogg", GEMINI_VOICE_MODELS)
+    return ask_gemini(prompt, [(data, mime_type or "audio/ogg")], GEMINI_VOICE_MODELS)
 
 
-def ask_gemini(prompt, data, mime_type, models=None):
-    """Returns the JSON object Gemini answered with (a dict)."""
+def ask_gemini(prompt, files, models=None):
+    """
+    files: [(bytes, mime_type)] sent inline after the prompt.
+    Returns the JSON object Gemini answered with (a dict).
+    """
     if not GEMINI_API_KEY:
         raise AINotConfigured()
+
+    parts = [{"text": prompt}]
+
+    for data, mime_type in files:
+        parts.append({"inline_data": {"mime_type": mime_type, "data": base64.b64encode(data).decode("ascii")}})
 
     body = {
         "contents": [{
             "role": "user",
-            "parts": [
-                {"text": prompt},
-                {"inline_data": {"mime_type": mime_type, "data": base64.b64encode(data).decode("ascii")}}
-            ]
+            "parts": parts
         }],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0}
     }

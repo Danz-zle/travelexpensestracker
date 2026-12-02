@@ -13,6 +13,7 @@ from replies import as_reply, line_quick_reply, telegram_markup
 from sheets_api import SheetsUnavailable
 import telegram_security
 import ai_reader
+import photo_groups
 import keep_awake
 import menu
 
@@ -210,7 +211,8 @@ def handle_text_message(user_key, platform, text):
 
 def handle_media_message(user_key, platform, chat_id, kind, fetch, seconds=None):
     """
-    A photo or voice message. fetch() returns (bytes, mime_type).
+    A photo or voice message. fetch() returns (bytes, mime_type); for
+    photos sent together, fetch is a list of such functions (in order).
     Always returns a reply, like handle_text_message.
     """
     try:
@@ -221,10 +223,13 @@ def handle_media_message(user_key, platform, chat_id, kind, fetch, seconds=None)
             return handle_voice(user_key, platform, b"", None, seconds, handle_text_message)
 
         show_working(platform, chat_id)
-        data, mime_type = fetch()
 
         if kind == "photo":
-            return handle_photo(user_key, data, mime_type)
+            fetches = fetch if isinstance(fetch, list) else [fetch]
+            images = [get() for get in fetches[:ai_reader.MAX_PHOTOS]]
+            return handle_photo(user_key, images)
+
+        data, mime_type = fetch()
 
         return handle_voice(user_key, platform, data, mime_type, seconds, handle_text_message)
     except ai_reader.AIUnavailable as e:
@@ -410,6 +415,22 @@ def telegram_webhook():
     chat_id = message["chat"]["id"]
     media = telegram_media(message)
 
+    if media and media[0] == "photo" and message.get("media_group_id"):
+        # Album: wait for the other photos, then read them as one and
+        # send the reply from the background (photo_groups.py).
+        user_key = f"telegram:{chat_id}"
+
+        def finish(fetches, chat_id=chat_id, user_key=user_key):
+            send_telegram_message(
+                chat_id, handle_media_message(user_key, "Telegram", chat_id, "photo", fetches)
+            )
+
+        photo_groups.add(
+            f"telegram:{chat_id}:{message['media_group_id']}",
+            message.get("message_id", 0), media[1], None, finish
+        )
+        return jsonify({"ok": True})
+
     if media:
         kind, fetch, seconds = media
         reply = handle_media_message(f"telegram:{chat_id}", "Telegram", chat_id, kind, fetch, seconds)
@@ -443,6 +464,22 @@ def line_webhook():
             text = event["message"].get("text", "")
         elif event.get("type") == "message" and line_media(event.get("message") or {}):
             kind, fetch, seconds = line_media(event["message"])
+            image_set = event["message"].get("imageSet") or {}
+
+            if kind == "photo" and (image_set.get("total") or 1) > 1:
+                # Several photos picked together: read them as one when the
+                # last one is in; reply with the newest reply token.
+                def finish(fetches, token=event.get("replyToken"), user_id=user_id):
+                    send_line_message(
+                        token, handle_media_message(f"line:{user_id}", "LINE", user_id, "photo", fetches)
+                    )
+
+                photo_groups.add(
+                    f"line:{user_id}:{image_set.get('id')}",
+                    image_set.get("index") or 0, fetch, image_set.get("total"), finish
+                )
+                continue
+
             reply = handle_media_message(f"line:{user_id}", "LINE", user_id, kind, fetch, seconds)
             send_line_message(event.get("replyToken"), reply)
             continue

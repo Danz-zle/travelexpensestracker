@@ -308,9 +308,57 @@ def details_text(items):
     return "\n".join(lines)
 
 
-def handle_photo(user_key, data, mime_type):
+MAX_PRODUCTS = 5
+
+
+def price_products(result):
+    """[(name, amount, what)] when the photo shows several priced products."""
+    products = []
+
+    for line in result.get("products") or []:
+        if not isinstance(line, dict):
+            continue
+
+        name = clean_item(line.get("name")).lstrip("=+-@ ")
+        amount = clean_amount(line.get("amount"))
+        what = re.sub(r"\s+", " ", str(line.get("what") or "")).strip()[:40]
+
+        if name and amount:
+            products.append((name, amount, what))
+
+    return products[:MAX_PRODUCTS]
+
+
+def several_products_reply(products, currency, currency_note):
+    """One reply for several price tags: 🔍 比價 N / ✅ 記帳 N per product."""
+    lines = []
+    buttons = []
+    compare_room = MAX_BUTTON_BYTES - len("比價 ".encode("utf-8"))
+
+    for n, (name, amount, what) in enumerate(products, start=1):
+        shown = f"{amount:,.0f}" if amount == int(amount) else f"{amount:,.2f}"
+        money = f"{currency} {shown}" if currency else shown
+        lines.append(f"{n}. {name}  {money}" + (f"\n   💡 {what}" if what else ""))
+
+        money_part = f" {currency} {amount_text(amount)}" if currency else f" {amount_text(amount)}"
+        buttons.append((f"🔍 比價 {n}", f"比價 {expense_line(shorten_to_bytes(name, money_part, compare_room), amount, currency)}"))
+        buttons.append((f"✅ 記帳 {n}", expense_line(shorten_to_bytes(name, money_part), amount, currency)))
+
+    buttons.append(("取消", PHOTO_CANCEL))
+
+    text = (
+        f"🏷️ 讀到 {len(products)} 個價格：{currency_note}\n\n"
+        + "\n".join(lines) +
+        "\n\n按 🔍 比價 N 看跟台灣比，買了就按 ✅ 記帳 N。"
+    )
+
+    return Reply(text, buttons)
+
+
+def handle_photo(user_key, images):
+    """images: [(bytes, mime_type)], one photo or several sent together."""
     try:
-        result = read_photo(data, mime_type)
+        result = read_photo(images)
     except (AINotConfigured, AIUnavailable) as e:
         return failed_reply(e)
 
@@ -320,8 +368,16 @@ def handle_photo(user_key, data, mime_type):
     items = receipt_items(result) if kind != "price_tag" else []
     total_missing = False
 
+    products = price_products(result) if kind == "price_tag" else []
+
     # Structure only, never what was read (for checking misreads in the log).
-    print(f"Photo read: type={kind or '-'} amount={'yes' if amount else 'no'} items={len(items)}")
+    print(f"Photo read: photos={len(images)} type={kind or '-'} amount={'yes' if amount else 'no'} "
+          f"items={len(items)} products={len(products)}")
+
+    if len(products) >= 2:
+        PENDING_RECEIPT_DETAILS.pop(user_key, None)
+        currency, currency_note = photo_currency(user_key, result)
+        return several_products_reply(products, currency, currency_note.strip())
 
     # A long receipt photographed without its bottom: no 合計, but the
     # lines can be read. Use their sum and say so clearly.
@@ -334,7 +390,8 @@ def handle_photo(user_key, data, mime_type):
     if kind not in ("receipt", "price_tag") or not amount:
         return (
             "📷 這張照片沒看到價格或合計。\n"
-            "收據請把最下面的「合計」一起拍進來；價格標籤請拍清楚數字。\n"
+            "收據請把最下面的「合計」一起拍進來（長收據可分 2-5 張，一次選好一起傳）；"
+            "價格標籤請拍清楚數字。\n"
             "也可以直接打字：拉麵 1200"
         )
 
@@ -369,7 +426,7 @@ def handle_photo(user_key, data, mime_type):
             if total_missing:
                 item_block += (
                     "\n⚠️ 照片沒拍到「合計」，金額暫用品項加總，可能不完整。\n"
-                    "要準確請重拍整張（含最下面的合計），或按 ✅ 後再用打字修正。"
+                    "長收據可以分 2-5 張拍，一次選好一起傳；或按 ✅ 後再用打字修正。"
                 )
             elif abs(listed - amount) > max(1, amount * 0.01):
                 item_block += f"\n（品項合計 {money_plain(listed)}，與總額不同；記帳用總額）"
