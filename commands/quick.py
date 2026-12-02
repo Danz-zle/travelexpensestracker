@@ -68,6 +68,9 @@ TRIP_GAP_DAYS = 3
 
 HOME_BUTTON_LABEL = "🏠 已回台灣：移到日常"
 
+# Words that suggest the trip is over, in a message with no amount.
+TRIP_END_HINT = re.compile(r"結束|结束|回台|回國|回国|回家|到家|返台|返國|返国|回到台灣|回到台湾")
+
 
 def money(value):
     value = float(value)
@@ -177,9 +180,10 @@ def record_buttons(category, currency, amount, allow_compare=True, on_trip=False
     if allow_compare and currency != "TWD":
         buttons.append(("🔍 改成比價", f"CMP {ref}"))
 
-    # A TWD expense during a trip may mean the traveller is home.
+    # A TWD expense during a trip may mean the traveller is home. Put the
+    # button first: at the end of the row it was hidden off-screen on LINE.
     if on_trip and currency == "TWD":
-        buttons.append((HOME_BUTTON_LABEL, f"HOME {ref}"))
+        buttons.insert(0, (HOME_BUTTON_LABEL, f"HOME {ref}"))
 
     return buttons
 
@@ -248,6 +252,19 @@ def handle_quick_record(user_key, platform, text):
     item, amount, currency, problem = parse_quick(text)
 
     if problem == "no_amount":
+        # 「我回台灣了」「旅程結束了」: offer to end the trip instead of 看不懂.
+        # Only asks (one tap); the exact words like 結束旅程 end it at once.
+        if TRIP_END_HINT.search(text):
+            trip_name = get_active_trip(user_key)
+
+            if is_default_trip(trip_name):
+                return "🏠 目前已經是日常模式。"
+
+            return Reply(
+                f"🏁 要結束「{trip_name}」旅程，回到日常模式嗎？",
+                [("🏁 結束旅程", "結束旅程")]
+            )
+
         return (
             "🤔 看不懂這句。\n\n"
             "記帳：拉麵 1200\n"

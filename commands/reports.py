@@ -132,6 +132,9 @@ def bucket_name(trip_name):
     return "🏠 日常" if is_default_trip(trip_name) else f"🧳 {trip_name}"
 
 
+END_TRIP_BUTTON = ("🏁 結束旅程", "結束旅程")
+
+
 def handle_report(user_key, period):
     trip_name = get_active_trip(user_key)
 
@@ -160,6 +163,11 @@ def handle_report(user_key, period):
                 rows.append(expense)
 
     buttons = [b for b in NAV_BUTTONS if report_period(b[1]) != period]
+
+    # 本趟 on a real trip: end the trip with one tap (sends 結束旅程).
+    if period == "trip" and not is_default_trip(trip_name):
+        buttons = [END_TRIP_BUTTON] + buttons
+
     header = f"📅 {title}｜{bucket_name(trip_name)}"
 
     if not rows:

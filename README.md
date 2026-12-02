@@ -306,7 +306,9 @@ Default
 
 * Ending a trip (any word above) shows a closing summary: dates, total, category split, budget result; then Daily mode.
 * If the active trip's last expense is more than 3 days old (`TRIP_GAP_DAYS` in commands/quick.py), a new one-line expense is not recorded straight away. The bot asks "還要記在這趟旅程嗎？" with buttons 🧳 還在旅程 (`TRIP STAY`, record in the trip as before) and 🏠 回到日常 (`TRIP END`, end the trip with the summary and record the expense in Daily mode, TWD unless a currency was typed). The waiting expense is kept in memory (state.PENDING_TRIP_CHECK); after a restart the bot asks to type it again.
-* A TWD expense recorded during a trip gets the button "🏠 已回台灣：移到日常" (`HOME TWD <amount>`): it ends the trip and moves that expense to Daily mode (log in Default first, then delete the trip row; each step is checked and reported).
+* 本趟 report during a trip has a 🏁 結束旅程 button (first button). It sends 結束旅程. (Version 2.11)
+* Loose wording without an amount (any message containing 結束, 回台, 回國, 回家, 到家, 返台, 返國, e.g. 「我回台灣了」「旅程結束了」) does not end the trip; the bot asks 「要結束「trip」旅程，回到日常模式嗎？」 with a 🏁 結束旅程 button. In Daily mode it answers 🏠 目前已經是日常模式。 The exact words above still end the trip at once. With an amount (「回家 120」) it is still an expense. (Version 2.11)
+* A TWD expense recorded during a trip gets the button "🏠 已回台灣：移到日常" (`HOME TWD <amount>`), placed first in the button row so it is visible on LINE without scrolling: it ends the trip and moves that expense to Daily mode (log in Default first, then delete the trip row; each step is checked and reported).
 * Not covered: an expense typed without currency the morning after coming home (gap under 3 days) still goes into the trip in its currency; the reply shows the trip name, so undo and retype. SPENT and 🛒 買了 do not ask.
 * No sheet or Apps Script change.
 
@@ -484,6 +486,8 @@ YUAN
 ---
 
 # Current Version
+
+Version 2.11 (2 Dec 2026): easier trip end after the guided LINE test. 🏁 結束旅程 button on the 本趟 report during a trip; loose wording like 「我回台灣了」 (no amount) asks with a 🏁 button instead of 看不懂; the 🏠 已回台灣：移到日常 button is now first on TWD records during a trip. Bot only, no sheet or Apps Script change.
 
 Version 2.10 (2 Dec 2026): MYTRIPS uses the new Apps Script action `trip_totals` (Apps Script Version 9): one call returns every trip's total and budget, instead of two calls per trip. If the deployed Apps Script does not know the action ("Unknown action"), the bot falls back to the old per-trip reads. Do not run Apps Script calls in parallel: tried 2 Dec 2026, calls timed out.
 
