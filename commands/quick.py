@@ -146,10 +146,15 @@ def trip_currency(expenses, trip_name):
     - A trip: the foreign currency of the most recent foreign expense,
       so it follows you from country to country. TWD expenses (flights,
       hotels paid at home) do not change it.
-    - A trip with no foreign expense yet: None (the bot asks once).
+    - A trip with only TWD expenses (a trip inside Taiwan, e.g. 花蓮):
+      TWD, so the answer to the currency question is really reused
+      (owner's 花蓮 trip, 2 Dec 2026: it was asked again every time).
+    - A trip with no expense yet: None (the bot asks once).
     """
     if is_default_trip(trip_name):
         return "TWD"
+
+    has_twd = False
 
     for expense in reversed(expenses):
         code = str(expense.get("currency", "")).upper()
@@ -157,7 +162,9 @@ def trip_currency(expenses, trip_name):
         if code and code != "TWD" and code in SUPPORTED_CURRENCIES:
             return code
 
-    return None
+        has_twd = has_twd or code == "TWD"
+
+    return "TWD" if has_twd else None
 
 
 # -------------------------
@@ -306,7 +313,115 @@ def ask_end_trip(user_key):
     )
 
 
+# -------------------------
+# Several lines in one message (2 Dec 2026)
+# -------------------------
+
+MAX_LINES = 10
+
+
+def message_lines(text):
+    return [line.strip() for line in (text or "").splitlines() if line.strip()]
+
+
+def handle_many_lines(user_key, platform, lines, currency_choice=None):
+    """
+    「午酒雞 250
+      羊肉爐 500」 → two records. Each line follows the one-line rules
+    (its own currency, else the trip's currency, 日常 = TWD). If a currency
+    is needed and the trip has none yet, ask ONCE for the whole message.
+    """
+    entries, bad = [], []
+
+    for line in lines[:MAX_LINES]:
+        item, amount, currency, problem = parse_quick(line)
+
+        if problem or looks_like_command(item or ""):
+            bad.append(line)
+        else:
+            entries.append((item, amount, currency))
+
+    bad += lines[MAX_LINES:]
+
+    if not entries:
+        return (
+            "🤔 看不懂這幾行。每行寫一筆，例如：\n"
+            "午酒雞 250\n"
+            "羊肉爐 500"
+        )
+
+    trip_name = get_active_trip(user_key)
+    expenses = list_expenses(user_key, trip_name)
+    default = currency_choice or trip_currency(expenses, trip_name)
+
+    if default is None and any(c is None for _, _, c in entries):
+        PENDING_QUICK_RECORD[user_key] = {"lines": lines, "trip_name": trip_name}
+
+        return Reply(
+            f"{trip_line(trip_name)}\n"
+            f"這 {len(entries)} 筆用哪種幣別？\n"
+            "（這趟之後會自動沿用）",
+            [(code, f"CUR {code}") for code in CURRENCY_BUTTONS]
+        )
+
+    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+    saved_lines, buttons, added = [], [], 0
+
+    # One Google Sheets write after another (never in parallel).
+    for item, amount, currency in entries:
+        currency = currency or default
+        converted = convert_to_twd(amount, currency)
+
+        if converted is None:
+            bad.append(f"{item} {money(amount)}（匯率查詢失敗）")
+            continue
+
+        twd = round(converted)
+
+        if not log_expense(user_key, trip_name, platform, item, currency, amount, twd,
+                           guess_category(item)):
+            bad.append(f"{item} {money(amount)}（Google Sheets 沒有確認，請重傳）")
+            continue
+
+        added += twd
+        saved_lines.append(f"{len(saved_lines) + 1}. {item} {amount_text(amount, currency, twd)}")
+        buttons.append((f"↩️ 取消 {item}"[:20], f"UNDO {currency} {money_ref(amount)}"))
+
+    LAST_RECENT_EXPENSES.pop(user_key, None)
+
+    if not saved_lines:
+        return "❌ 沒有記錄任何花費：\n" + "\n".join(f"・{line}" for line in bad)
+
+    total = previous_total + added
+    summary = f"{trip_line(trip_name)}｜累計 NT${money(total)}"
+
+    try:
+        budget = get_budget(user_key, trip_name)
+    except SheetsUnavailable:
+        budget = None
+
+    if budget is not None:
+        left = budget - total
+        summary += f"｜預算剩 NT${money(left)}" if left >= 0 else f"｜🚨 超出預算 NT${money(-left)}"
+
+    text = (
+        f"✅ 已記錄 {len(saved_lines)} 筆（本次 NT${money(added)}）\n"
+        + "\n".join(saved_lines) + "\n" + summary
+    )
+
+    if bad:
+        text += "\n\n⚠️ 這幾行沒有記錄：\n" + "\n".join(f"・{line}" for line in bad)
+
+    return Reply(text, buttons)
+
+
 def handle_quick_record(user_key, platform, text):
+    lines = message_lines(text)
+
+    # Several lines: one record per line, never joined into one.
+    if len(lines) > 1:
+        return handle_many_lines(user_key, platform, lines)
+
     item, amount, currency, problem = parse_quick(text)
 
     if problem == "no_amount":
@@ -518,7 +633,10 @@ def handle_currency_choice(user_key, platform, text):
     pending = PENDING_QUICK_RECORD.pop(user_key, None)
 
     if not pending:
-        return "這個選項已過期，請重新輸入要記的花費，例如：拉麵 1200"
+        return (
+            "這個選項已過期（伺服器休息過，等待中的花費沒有保留），"
+            "請重新輸入要記的花費，例如：拉麵 1200"
+        )
 
     if code not in SUPPORTED_CURRENCIES:
         return "不支援這個幣別，請重新輸入，例如：拉麵 JPY 1200"
@@ -527,6 +645,9 @@ def handle_currency_choice(user_key, platform, text):
 
     if trip_name != pending["trip_name"]:
         return "目前旅程已改變，這筆沒有記錄。請重新輸入。"
+
+    if "lines" in pending:
+        return handle_many_lines(user_key, platform, pending["lines"], currency_choice=code)
 
     expenses = list_expenses(user_key, trip_name)
     previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)

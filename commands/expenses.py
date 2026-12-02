@@ -42,9 +42,8 @@ TOTAL_UNAVAILABLE_NOTE = "\n\n⚠️ 暫時無法讀取總額，稍後輸入 EXP
 SPENT_USAGE = (
     "用法：SPENT 午餐 JPY 1200\n"
     "（其實直接輸入「午餐 1200」就可以）\n\n"
-    "一次記多筆：\n"
-    "SPENT\n"
-    "午餐 JPY 1200\n"
+    "一次記多筆：每行一筆，直接傳就好\n"
+    "午餐 1200\n"
     "計程車 JPY 2000"
 )
 
@@ -311,11 +310,10 @@ def handle_spent(user_key, platform, text):
     )
 
     if "\n" in cleaned.strip():
-        return handle_bulk_spent(
-            user_key,
-            platform,
-            text
-        )
+        # Same as several lines without SPENT: one record per line, the
+        # currency on each line is optional (trip currency, 日常 = TWD).
+        from commands.quick import handle_many_lines, message_lines
+        return handle_many_lines(user_key, platform, message_lines(cleaned))
 
     return handle_single_spent(
         user_key,
