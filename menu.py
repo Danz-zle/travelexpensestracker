@@ -153,7 +153,7 @@ def register_telegram_commands():
 RICH_MENU_NAME = "travel-menu-v2"
 LINE_API = "https://api.line.me/v2/bot"
 LINE_DATA_API = "https://api-data.line.me/v2/bot"
-IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "line_menu_v2.png")
+IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "line_menu_v2.jpg")
 
 
 def rich_menu_definition():
@@ -230,7 +230,7 @@ def setup_line_rich_menu():
             with open(IMAGE_PATH, "rb") as image:
                 uploaded = requests.post(
                     f"{LINE_DATA_API}/richmenu/{menu_id}/content",
-                    headers=_line_headers("image/png"),
+                    headers=_line_headers("image/jpeg" if IMAGE_PATH.endswith(".jpg") else "image/png"),
                     data=image.read(),
                     timeout=20
                 )
