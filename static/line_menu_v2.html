@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!-- LINE rich menu picture, version 2 (2 Dec 2026). Rendered to
      static/line_menu_v2.png by static/make_line_menu_v2.sh (headless Chrome).
-     Icons are drawn here (SVG gradients), no emoji font needed. -->
+     Icons are drawn here (SVG gradients), no emoji font needed.
+     Themes: light (default), #dark, #vivid. -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -34,7 +35,53 @@
   .text { margin-left: 26px; }
   .zh { font-size: 124px; font-weight: 900; color: #1D2140; letter-spacing: 6px; line-height: 1; }
   .en { margin-top: 26px; font-size: 36px; font-weight: 700; letter-spacing: 7px; color: var(--accent); }
+  /* ---- Theme "dark" ---- */
+  body.dark {
+    background:
+      radial-gradient(1100px 600px at 8% 0%, #2B2F7A 0%, rgba(43,47,122,0) 70%),
+      radial-gradient(1100px 650px at 95% 100%, #5A1F5E 0%, rgba(90,31,94,0) 70%),
+      linear-gradient(135deg, #0D1030 0%, #151338 50%, #1E1030 100%);
+  }
+  body.dark .card {
+    background: linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.05) 100%);
+    box-shadow: 0 24px 48px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.18);
+    border: 2px solid rgba(255,255,255,0.10);
+  }
+  body.dark .card::after { opacity: 0.38; filter: blur(30px); width: 420px; height: 420px; right: -160px; bottom: -200px; }
+  body.dark .zh { color: #FFFFFF; }
+  body.dark .en { filter: brightness(1.45) saturate(1.2); }
+
+  /* ---- Theme "vivid": every card its own colour ---- */
+  body.vivid {
+    background: linear-gradient(135deg, #1A1446 0%, #241A5C 50%, #2D1648 100%);
+  }
+  body.vivid .card {
+    background: linear-gradient(140deg, var(--c1) 0%, var(--c2) 100%);
+    box-shadow: 0 22px 44px rgba(0,0,0,0.35), inset 0 2px 0 rgba(255,255,255,0.35);
+  }
+  body.vivid .card::before {      /* light plate behind the icon */
+    content: ""; position: absolute; left: 30px; top: 50%; width: 298px; height: 298px;
+    transform: translateY(-50%); border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0.18) 70%);
+  }
+  body.vivid .icon { position: relative; }
+  body.vivid .card::after { background: #FFFFFF; opacity: 0.12; filter: blur(4px); }
+  body.vivid .zh { color: #FFFFFF; text-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+  body.vivid .en { color: rgba(255,255,255,0.92); }
+  body.vivid .card:nth-child(1) { --c1: #5B4CF0; --c2: #9A7CFF; }
+  body.vivid .card:nth-child(2) { --c1: #0FA888; --c2: #3FD9B4; }
+  body.vivid .card:nth-child(3) { --c1: #F0661A; --c2: #FFA74A; }
+  body.vivid .card:nth-child(4) { --c1: #E02E62; --c2: #FF7AA2; }
+  body.vivid .card:nth-child(5) { --c1: #D98A00; --c2: #F7BE2D; }
+  body.vivid .card:nth-child(6) { --c1: #137FD6; --c2: #4CC2FF; }
 </style>
+<script>
+  // file.html#dark or #vivid picks a theme (default: light).
+  document.addEventListener("DOMContentLoaded", function () {
+    var theme = location.hash.replace("#", "");
+    if (theme) document.body.className = theme;
+  });
+</script>
 </head>
 <body>
 <div class="grid">
