@@ -317,11 +317,25 @@ def handle_photo(user_key, data, mime_type):
     kind = str(result.get("type") or "").lower()
     item = clean_item(result.get("item"))
     amount = clean_amount(result.get("amount"))
+    items = receipt_items(result) if kind != "price_tag" else []
+    total_missing = False
+
+    # Structure only, never what was read (for checking misreads in the log).
+    print(f"Photo read: type={kind or '-'} amount={'yes' if amount else 'no'} items={len(items)}")
+
+    # A long receipt photographed without its bottom: no 合計, but the
+    # lines can be read. Use their sum and say so clearly.
+    if not amount and items:
+        listed = sum(a for _, _, a in items)
+
+        if listed > 0:
+            kind, amount, total_missing = "receipt", clean_amount(listed), True
 
     if kind not in ("receipt", "price_tag") or not amount:
         return (
-            "📷 這張照片看不出價格。\n"
-            "請拍收據或價格標籤，或直接打字：拉麵 1200"
+            "📷 這張照片沒看到價格或合計。\n"
+            "收據請把最下面的「合計」一起拍進來；價格標籤請拍清楚數字。\n"
+            "也可以直接打字：拉麵 1200"
         )
 
     if not item:
@@ -341,7 +355,6 @@ def handle_photo(user_key, data, mime_type):
     cancel_button = ("取消", PHOTO_CANCEL)
 
     if kind == "receipt":
-        items = receipt_items(result)
         item_block = ""
 
         if items:
@@ -353,7 +366,12 @@ def handle_photo(user_key, data, mime_type):
 
             # Say so when the lines do not add up to the total (tax added
             # at the end, a line not read …); the total paid is what counts.
-            if abs(listed - amount) > max(1, amount * 0.01):
+            if total_missing:
+                item_block += (
+                    "\n⚠️ 照片沒拍到「合計」，金額暫用品項加總，可能不完整。\n"
+                    "要準確請重拍整張（含最下面的合計），或按 ✅ 後再用打字修正。"
+                )
+            elif abs(listed - amount) > max(1, amount * 0.01):
                 item_block += f"\n（品項合計 {money_plain(listed)}，與總額不同；記帳用總額）"
 
             PENDING_RECEIPT_DETAILS[user_key] = {
