@@ -165,7 +165,9 @@ Rules:
   (我回台灣了, 旅程結束).
 - multiple: more than one expense in one message.
 - unclear: anything else, or you are not sure.
-- "item" in Traditional Chinese, short, no amount inside it.
+- "item" in Traditional Chinese, short, no amount inside it. Keep the
+  brand together with the product exactly as said ("Adidas Stan Smith",
+  "Nike Air Force 1"), never drop the brand.
 - Chinese numbers to digits: 一千二 = 1200, 三千五 = 3500,
   一萬八 = 18000, 兩百 = 200, 三萬 = 30000.
 - "currency" only when a currency is said: 日幣 / 日圓 / 円 / yen -> JPY,
@@ -184,7 +186,8 @@ Rules:
 # Common things Taiwanese travellers buy or pay for. Combined with the
 # user's own item names (commands/media.py) as hints for voice.
 COMMON_WORDS = [
-    "Air Jordan", "AJ 球鞋", "Nike", "Adidas", "New Balance", "Onitsuka Tiger", "ASICS",
+    "Air Jordan", "AJ 球鞋", "Nike", "Nike Air", "Air Force 1", "Air Max",
+    "Stan Smith", "Adidas", "New Balance", "Onitsuka Tiger", "ASICS",
     "AirPods", "AirPods Pro", "iPhone", "iPad", "Switch", "Sony", "Dyson",
     "Uniqlo", "GU", "無印良品", "Bic Camera", "唐吉訶德", "松本清", "大國藥妝",
     "7-11", "全家", "Lawson", "星巴克", "麥當勞", "一蘭拉麵", "壽司", "燒肉",

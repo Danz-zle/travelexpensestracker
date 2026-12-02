@@ -501,7 +501,7 @@ YUAN
 
 # Current Version
 
-Version 3.2 (2 Dec 2026): voice back to Flash-Lite first (gemini-3.8-flash was overloaded on the free tier: 503 or hanging, so Telegram voice timed out); a model that hangs is now skipped and the next one tried; "AJ 球鞋" added to the word list.
+Version 3.2 (2 Dec 2026): voice back to Flash-Lite first (gemini-3.8-flash was overloaded on the free tier: 503 or hanging, so Telegram voice timed out); a model that hangs is now skipped and the next one tried; "AJ 球鞋" added to the word list. Later the same day: voice keeps the brand with the product (「Adidas Stan Smith」 was saved as "Stan Smith"), and "Nike Air", "Air Force 1", "Air Max", "Stan Smith" added to the word list.
 
 Version 3.1 (2 Dec 2026): EXPENSE shows foreign expenses as 「藥妝店 JPY 39,315 ≈ NT$8,084」 (like RECENT). Voice: stronger model (gemini-3.8-flash, Flash-Lite as fallback) and a word list from the user's own items, saved price items and common brands / snacks, after the owner's test (「Air Jordan」 heard as AirPods, 「乖乖」 as 妖怪屋).
 
