@@ -456,15 +456,58 @@ def handle_recent(user_key, text):
         else:
             amount = f"{currency} {money(original_price)} ≈ NT${money(converted_twd)}"
 
-        lines.append(f"{index}. {item}  {amount}")
+        mark = " 📄" if str(expense.get("details") or "").strip() else ""
+        lines.append(f"{index}. {item}  {amount}{mark}")
+
+    has_details = any("📄" in line for line in lines)
 
     return Reply(
         f"🧾 最近 {len(lines)} 筆｜{bucket_label(trip_name)}\n\n"
         + "\n".join(lines) +
         f"\n\n合計 NT${money(shown_total)}\n"
-        "刪除第 2 筆：DELETEEXPENSE 2｜更多：RECENT 20",
+        "刪除第 2 筆：DELETEEXPENSE 2｜更多：RECENT 20"
+        + ("\n📄 = 有收據內容，看第 1 筆：內容 1" if has_details else ""),
         [("📋 全部明細", "全部明細")]
     )
+
+
+DETAILS_PATTERN = re.compile(r"^\s*(內容|内容|收據內容|收据内容|details)\s*(\d{1,2})\s*$", re.IGNORECASE)
+
+
+def is_receipt_details_command(text):
+    return DETAILS_PATTERN.match(text or "") is not None
+
+
+def handle_receipt_details(user_key, text):
+    """「內容 3」: the translated receipt items saved with RECENT #3."""
+    index = int(DETAILS_PATTERN.match(text).group(2))
+
+    if index < 1:
+        return "請輸入編號，例如：內容 1"
+
+    trip_name = get_active_trip(user_key)
+    expenses = recent_expenses(user_key, trip_name, max(10, index))
+
+    if index > len(expenses):
+        return f"🧾 {bucket_label(trip_name)} 沒有第 {index} 筆。輸入「明細」看編號。"
+
+    expense = expenses[index - 1]
+    item = expense.get("item", "")
+    currency = str(expense.get("currency", "") or "").upper()
+    original_price = to_number(expense.get("original_price", 0))
+    details = str(expense.get("details") or "").strip()
+
+    if not details:
+        return (
+            f"📄 第 {index} 筆「{item}」沒有收據內容。\n"
+            "只有拍收據、按 ✅ 記帳的才會保存內容。"
+        )
+
+    numbered = "\n".join(
+        f"{n}. {line}" for n, line in enumerate(details.split("\n"), start=1)
+    )
+
+    return f"📄 {item}  {currency} {money(original_price)} 的內容：\n\n{numbered}"
 
 
 def handle_deleteexpense(user_key, text):

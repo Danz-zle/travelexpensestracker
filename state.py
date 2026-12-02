@@ -16,3 +16,8 @@ LAST_PENDING_CHECK = {}
 # Expense waiting for "still on the trip?" after a long gap (Phase 2 #8):
 # {"item", "amount", "currency" (typed or None), "trip_name"}.
 PENDING_TRIP_CHECK = {}
+
+# Translated receipt items waiting for the ✅ 記帳 tap on a receipt photo:
+# {"item", "currency" (or None), "amount", "details", "time"}. Saved with
+# the expense (column J) when the tap records that same item and amount.
+PENDING_RECEIPT_DETAILS = {}

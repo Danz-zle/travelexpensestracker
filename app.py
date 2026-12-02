@@ -286,7 +286,7 @@ def route_text_message(user_key, platform, text):
     text = normalize_command_text(menu.menu_word(text or ""))
 
     if is_photo_cancel(text):
-        return handle_photo_cancel()
+        return handle_photo_cancel(user_key)
     if is_cancel_command(text):
         return handle_cancel(user_key)
     if is_yesdelete_command(text):
@@ -334,6 +334,11 @@ def route_text_message(user_key, platform, text):
     if taiwan_price_only(text) is not None:
         # "台灣 450" after a price check = TWPRICE 450.
         return handle_twprice(user_key, f"TWPRICE {taiwan_price_only(text)}", raw_text=text)
+
+    # 「內容 3」: translated receipt items of RECENT #3 (before the
+    # expense rule, which would record "內容 3" as an expense).
+    if is_receipt_details_command(text):
+        return handle_receipt_details(user_key, text)
 
     # Spending summaries: 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟.
     period = report_period(text)

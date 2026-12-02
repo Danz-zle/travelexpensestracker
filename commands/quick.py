@@ -14,6 +14,7 @@ One-line recording, one-tap undo and price checks with 比價.
 import datetime as dt
 import difflib
 import re
+import time
 
 from config import SUPPORTED_CURRENCIES
 from currency_utils import (
@@ -36,11 +37,18 @@ from sheets_api import (
     get_active_trip,
     get_budget,
     list_expenses,
+    is_success,
     log_expense,
+    log_expense_result,
     recent_expenses,
     to_number
 )
-from state import LAST_RECENT_EXPENSES, PENDING_QUICK_RECORD, PENDING_TRIP_CHECK
+from state import (
+    LAST_RECENT_EXPENSES,
+    PENDING_QUICK_RECORD,
+    PENDING_RECEIPT_DETAILS,
+    PENDING_TRIP_CHECK,
+)
 
 # Order of the currency buttons (LINE allows at most 13).
 CURRENCY_BUTTONS = [
@@ -202,7 +210,12 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
 
     category = guess_category(item)
 
-    saved = log_expense(user_key, trip_name, platform, item, currency, amount, twd, category)
+    details = take_receipt_details(user_key, item, currency, amount)
+
+    result = log_expense_result(user_key, trip_name, platform, item, currency, amount, twd,
+                                category, details)
+    saved = is_success(result)
+    details_saved = saved and details and isinstance(result, dict) and result.get("details_saved")
 
     if not saved:
         return (
@@ -222,6 +235,11 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
         f"✅ 已記錄：{item} {amount_text(amount, currency, twd)}",
         f"🏷️ {category_text}",
     ]
+
+    if details_saved:
+        lines.append("📄 收據內容已保存：輸入「內容 1」查看")
+    elif details:
+        lines.append("📄 收據內容沒有保存（Google Sheets 尚未更新），金額已記錄。")
 
     total = previous_total + twd
     summary = f"{trip_line(trip_name)}｜累計 NT${money(total)}"
@@ -246,6 +264,32 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
         record_buttons(category, currency, amount, allow_compare,
                        on_trip=not is_default_trip(trip_name))
     )
+
+
+RECEIPT_DETAILS_SECONDS = 30 * 60
+
+
+def take_receipt_details(user_key, item, currency, amount):
+    """
+    The translated items of a receipt photo, if this record is the ✅ 記帳
+    tap for it (same item and amount, within 30 minutes). Used once.
+    """
+    pending = PENDING_RECEIPT_DETAILS.get(user_key)
+
+    if not pending:
+        return ""
+
+    if time.time() - pending["time"] > RECEIPT_DETAILS_SECONDS:
+        PENDING_RECEIPT_DETAILS.pop(user_key, None)
+        return ""
+
+    same_currency = pending["currency"] is None or pending["currency"] == currency
+
+    if pending["item"] == item and same_currency and float(pending["amount"]) == float(amount):
+        PENDING_RECEIPT_DETAILS.pop(user_key, None)
+        return pending["details"]
+
+    return ""
 
 
 def ask_end_trip(user_key):

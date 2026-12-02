@@ -242,7 +242,19 @@ def log_expense(user_key, trip_name, platform, item, currency, original_price, c
     category is saved in column I by Apps Script versions that support
     it; older versions ignore the field.
     """
-    result = call_sheets_api({
+    return is_success(log_expense_result(
+        user_key, trip_name, platform, item, currency, original_price, converted_twd, category
+    ))
+
+
+def log_expense_result(user_key, trip_name, platform, item, currency, original_price,
+                       converted_twd, category="", details=""):
+    """
+    Like log_expense, but returns Apps Script's answer (or None).
+    details (translated receipt items) is saved in column J by Apps Script
+    Version 10, which answers "details_saved": true; older versions ignore it.
+    """
+    data = {
         "action": "log_expense",
         "user_key": user_key,
         "trip_name": trip_name,
@@ -252,9 +264,12 @@ def log_expense(user_key, trip_name, platform, item, currency, original_price, c
         "original_price": original_price,
         "converted_twd": converted_twd,
         "category": category
-    })
+    }
 
-    return is_success(result)
+    if details:
+        data["details"] = details
+
+    return call_sheets_api(data)
 
 
 def set_expense_category(user_key, expense, category):

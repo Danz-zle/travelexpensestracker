@@ -121,7 +121,9 @@ Decide what it shows and answer with JSON only:
  "item": string,
  "amount": number or null,
  "currency": ISO 4217 code or null,
- "currency_symbol": string}
+ "currency_symbol": string,
+ "what": string or null,
+ "items": [{"name": string, "qty": number, "amount": number}]}
 
 Rules:
 - receipt: a till receipt, bill or invoice. "item" = the shop name, or the
@@ -143,6 +145,17 @@ Rules:
   A plain "$" with no country (no NT$, HK$, US$, S$ …) -> null: the bot
   then uses the currency of the current trip.
   null if you cannot tell.
+- "what" (price_tag only, else null): what this product is and what it is
+  for, in Traditional Chinese (Taiwan), at most 25 characters
+  (e.g. "眼藥水，舒緩眼睛疲勞", "酸痛貼布，肩頸腰痛用", "抹茶口味巧克力餅乾").
+- "items" (receipt only, else []): every purchased line in order, at most
+  40. "name": the product translated into Traditional Chinese (Taiwan),
+  brand and model kept, short (e.g. "合利他命 EX Plus", "休足時間 腳底貼",
+  "龍角散 喉糖"). "qty": the quantity (1 if not shown). "amount": the
+  line total as printed (price × qty). Discounts and coupons are their
+  own lines with a negative amount (e.g. {"name": "自動折扣 30%",
+  "qty": 1, "amount": -1200}). Leave out subtotal, total, tax, tax-free
+  notes, points, payment, cash given and change.
 - "currency_symbol": exactly what is printed next to the amount
   ("$", "HK$", "NT$", "¥", "円", "₩", "元", "฿" …), or "" if nothing is
   printed. Do not guess here.

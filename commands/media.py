@@ -26,6 +26,7 @@ from config import SUPPORTED_CURRENCIES
 from commands.quick import ask_end_trip, trip_currency
 from formatters import is_default_trip
 from replies import Reply, as_reply
+from state import PENDING_RECEIPT_DETAILS
 from sheets_api import get_active_trip, list_expenses, list_taiwan_prices_from_sheet
 
 # Voice hints: the user's own item names and the saved Taiwan-price items,
@@ -69,7 +70,10 @@ def is_photo_cancel(text):
     return text.strip().upper() == PHOTO_CANCEL
 
 
-def handle_photo_cancel():
+def handle_photo_cancel(user_key=None):
+    if user_key:
+        PENDING_RECEIPT_DETAILS.pop(user_key, None)
+
     return "👌 好的，沒有記錄。"
 
 
@@ -256,6 +260,54 @@ def photo_currency(user_key, result):
 
     return None, "\n（看不出幣別，記帳時會用目前的幣別）"
 
+MAX_RECEIPT_ITEMS = 40
+
+
+def receipt_items(result):
+    """[(name, qty, amount)] from Gemini's item list, cleaned."""
+    items = []
+
+    for line in result.get("items") or []:
+        if not isinstance(line, dict):
+            continue
+
+        # A cell starting with = + - @ would be read as a formula by Sheets.
+        name = re.sub(r"\s+", " ", str(line.get("name") or "")).strip().lstrip("=+-@ ")[:40]
+
+        try:
+            amount = float(str(line.get("amount")).replace(",", ""))
+        except (TypeError, ValueError):
+            continue
+
+        try:
+            qty = int(float(line.get("qty") or 1))
+        except (TypeError, ValueError):
+            qty = 1
+
+        if name and amount:
+            items.append((name, max(qty, 1), amount))
+
+    return items[:MAX_RECEIPT_ITEMS]
+
+
+def money_plain(amount):
+    sign = "−" if amount < 0 else ""
+    value = abs(amount)
+    shown = f"{value:,.0f}" if value == int(value) else f"{value:,.2f}"
+    return sign + shown
+
+
+def details_text(items):
+    """One line per item: 「合利他命 EX Plus ×2　11,094」."""
+    lines = []
+
+    for name, qty, amount in items:
+        count = f" ×{qty}" if qty > 1 else ""
+        lines.append(f"{name}{count}　{money_plain(amount)}")
+
+    return "\n".join(lines)
+
+
 def handle_photo(user_key, data, mime_type):
     try:
         result = read_photo(data, mime_type)
@@ -289,14 +341,44 @@ def handle_photo(user_key, data, mime_type):
     cancel_button = ("取消", PHOTO_CANCEL)
 
     if kind == "receipt":
+        items = receipt_items(result)
+        item_block = ""
+
+        if items:
+            numbered = "\n".join(
+                f"{n}. {line}" for n, line in enumerate(details_text(items).split("\n"), start=1)
+            )
+            item_block = f"\n\n📄 內容（已翻譯）：\n{numbered}"
+            listed = sum(a for _, _, a in items)
+
+            # Say so when the lines do not add up to the total (tax added
+            # at the end, a line not read …); the total paid is what counts.
+            if abs(listed - amount) > max(1, amount * 0.01):
+                item_block += f"\n（品項合計 {money_plain(listed)}，與總額不同；記帳用總額）"
+
+            PENDING_RECEIPT_DETAILS[user_key] = {
+                "item": record_item,
+                "currency": currency,
+                "amount": amount,
+                "details": details_text(items),
+                "time": time.time(),
+            }
+        else:
+            PENDING_RECEIPT_DETAILS.pop(user_key, None)
+
         text = (
+            f"🧾 讀到收據：\n{item}  {money}{currency_note}{item_block}\n\n"
+            "沒錯就按 ✅ 記帳，內容會一起保存（金額不對請取消後用打字）。"
+            if items else
             f"🧾 讀到收據：\n{item}  {money}{currency_note}\n\n"
             "沒錯就按 ✅ 記帳（金額不對請取消後用打字）。"
         )
         buttons = [record_button, compare_button, cancel_button]
     else:
+        what = re.sub(r"\s+", " ", str(result.get("what") or "")).strip()[:40]
+        what_line = f"\n💡 這是什麼：{what}" if what else ""
         text = (
-            f"🏷️ 讀到價格：\n{item}  {money}{currency_note}\n\n"
+            f"🏷️ 讀到價格：\n{item}  {money}{currency_note}{what_line}\n\n"
             "按 🔍 比價 看跟台灣比划不划算，買了就按 ✅ 記帳。"
         )
         buttons = [compare_button, record_button, cancel_button]
