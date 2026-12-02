@@ -11,12 +11,14 @@ Reads photos and voice messages with Google's Gemini API (free tier).
 
 import base64
 import json
+import time
 
 import requests
 
 from config import (
     GEMINI_API_KEY,
     GEMINI_MODELS,
+    GEMINI_VOICE_MODELS,
     LINE_CHANNEL_ACCESS_TOKEN,
     TELEGRAM_BASE_URL,
     TELEGRAM_BOT_TOKEN,
@@ -167,18 +169,49 @@ Rules:
   韓元 / 韓幣 -> KRW, 泰銖 -> THB, 台幣 -> TWD, 美金 -> USD,
   港幣 -> HKD, 人民幣 -> CNY, 歐元 -> EUR. 元 / 塊 alone -> null.
 - "taiwan_price": a Taiwan price said for a compare (台灣九千 -> 9000).
+- Names: write brand and product names in their usual form (English
+  brands in English letters: "Air Jordan", "AirPods", "Nike"; Taiwanese and
+  Japanese names in Chinese: 乖乖, 合利他命, 休足時間). Listen carefully to
+  every syllable: "Air Jordan" is not "AirPods", 乖乖 is not 妖怪.
+- Words this traveller often uses are listed below. When what you hear
+  sounds like one of them, write it exactly that way. Do not force a
+  word from the list when the sound is clearly different.
 """
+
+# Common things Taiwanese travellers buy or pay for. Combined with the
+# user's own item names (commands/media.py) as hints for voice.
+COMMON_WORDS = [
+    "Air Jordan", "Nike", "Adidas", "New Balance", "Onitsuka Tiger", "ASICS",
+    "AirPods", "AirPods Pro", "iPhone", "iPad", "Switch", "Sony", "Dyson",
+    "Uniqlo", "GU", "無印良品", "Bic Camera", "唐吉訶德", "松本清", "大國藥妝",
+    "7-11", "全家", "Lawson", "星巴克", "麥當勞", "一蘭拉麵", "壽司", "燒肉",
+    "拉麵", "便當", "咖啡", "啤酒", "計程車", "地鐵", "新幹線", "Suica", "飯店",
+    "乖乖", "義美", "白色戀人", "東京香蕉", "薯條三兄弟", "Royce", "合利他命",
+    "休足時間", "EVE 止痛藥", "龍角散", "曼秀雷敦", "SK-II", "肌研",
+    "吉伊卡哇", "寶可夢", "三麗鷗", "扭蛋", "伴手禮", "門票", "藥妝",
+]
 
 
 def read_photo(data, mime_type):
     return ask_gemini(PHOTO_PROMPT, data, mime_type or "image/jpeg")
 
 
-def read_voice(data, mime_type):
-    return ask_gemini(VOICE_PROMPT, data, mime_type or "audio/ogg")
+def read_voice(data, mime_type, hints=()):
+    """hints: the user's own item names (newest first)."""
+    words = []
+
+    for word in list(hints) + COMMON_WORDS:
+        word = str(word or "").strip()[:30]
+
+        if word and word not in words:
+            words.append(word)
+
+    prompt = VOICE_PROMPT + "\nWords this traveller often uses:\n" + "、".join(words[:120]) + "\n"
+
+    return ask_gemini(prompt, data, mime_type or "audio/ogg", GEMINI_VOICE_MODELS)
 
 
-def ask_gemini(prompt, data, mime_type):
+def ask_gemini(prompt, data, mime_type, models=None):
     """Returns the JSON object Gemini answered with (a dict)."""
     if not GEMINI_API_KEY:
         raise AINotConfigured()
@@ -196,9 +229,12 @@ def ask_gemini(prompt, data, mime_type):
 
     reason = "error"
 
-    # The second model is only tried when the first one is gone (404) or
-    # its free daily quota is used up (429); both answer at once.
-    for model in GEMINI_MODELS:
+    # The next model is tried when one is gone (404), does not accept the
+    # request (400), is over its free daily quota (429) or is busy (5xx).
+    # Not after a timeout (no time left) or a key problem (401 / 403).
+    for model in (models or GEMINI_MODELS):
+        started = time.time()
+
         try:
             response = requests.post(
                 GEMINI_URL.format(model=model),
@@ -214,6 +250,8 @@ def ask_gemini(prompt, data, mime_type):
             raise AIUnavailable("error")
 
         if response.status_code == 200:
+            # Model and time only; never what was read.
+            print(f"Gemini read: {model} {time.time() - started:.1f}s")
             return parse_answer(response, model)
 
         print("Gemini error:", model, response.status_code, error_message(response))
@@ -222,7 +260,7 @@ def ask_gemini(prompt, data, mime_type):
             reason = "quota"
             continue
 
-        if response.status_code == 404:
+        if response.status_code in (400, 404) or response.status_code >= 500:
             continue
 
         raise AIUnavailable("error")

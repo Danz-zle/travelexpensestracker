@@ -18,6 +18,17 @@ GEMINI_MODELS = [
     if m.strip()
 ]
 
+# Voice uses a stronger model first (Flash hears brand and snack names
+# better than Flash-Lite); the Lite models are the fallback.
+GEMINI_VOICE_MODELS = [
+    m.strip()
+    for m in os.environ.get(
+        "GEMINI_VOICE_MODELS",
+        "gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+    ).split(",")
+    if m.strip()
+]
+
 # Create and show the LINE rich menu (menu.py). Picture approved by the
 # owner on 1 Dec 2026 (static/line_menu.png).
 LINE_RICH_MENU_ENABLED = True

@@ -396,12 +396,18 @@ def handle_expense(user_key):
 
     for index, expense in enumerate(expenses, start=1):
         item = expense.get("item", "")
+        currency = str(expense.get("currency", "") or "").upper()
+        original_price = to_number(expense.get("original_price", 0))
         converted_twd = to_number(expense.get("converted_twd", 0))
         total += converted_twd
 
-        lines.append(
-            f"{index}. {item} NT${money(converted_twd)}"
-        )
+        # Foreign expenses show what was paid, then NT$ (same as RECENT).
+        if currency and currency != "TWD" and original_price:
+            amount = f"{currency} {money(original_price)} ≈ NT${money(converted_twd)}"
+        else:
+            amount = f"NT${money(converted_twd)}"
+
+        lines.append(f"{index}. {item} {amount}")
 
     summary = (
         f"📊 全部明細｜{bucket_label(trip_name)}\n"

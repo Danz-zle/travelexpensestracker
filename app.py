@@ -164,7 +164,7 @@ def show_working(platform, chat_id):
             requests.post(
                 "https://api.line.me/v2/bot/chat/loading/start",
                 headers={"Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}", "Content-Type": "application/json"},
-                json={"chatId": chat_id, "loadingSeconds": 20},
+                json={"chatId": chat_id, "loadingSeconds": 30},
                 timeout=5
             )
     except Exception as e:

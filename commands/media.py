@@ -13,6 +13,7 @@ Photo and voice messages (Phase 3, 2 Dec 2026).
 """
 
 import re
+import time
 
 from ai_reader import (
     AINotConfigured,
@@ -24,6 +25,12 @@ from ai_reader import (
 from config import SUPPORTED_CURRENCIES
 from commands.quick import ask_end_trip
 from replies import Reply, as_reply
+from sheets_api import get_active_trip, list_expenses, list_taiwan_prices_from_sheet
+
+# Voice hints: the user's own item names and the saved Taiwan-price items,
+# read from Google Sheets at most every 30 minutes (in memory).
+HINT_CACHE_SECONDS = 30 * 60
+HINT_CACHE = {}
 
 PHOTO_CANCEL = "PHOTO NO"
 
@@ -198,13 +205,46 @@ def voice_line(result):
     return None
 
 
+def cached(key, read):
+    now = time.time()
+    saved = HINT_CACHE.get(key)
+
+    if saved and now - saved[0] < HINT_CACHE_SECONDS:
+        return saved[1]
+
+    try:
+        value = read()
+    except Exception as e:
+        # Hints are optional: never fail a voice message because of them.
+        print("Voice hints not read:", type(e).__name__)
+        return saved[1] if saved else []
+
+    HINT_CACHE[key] = (now, value)
+    return value
+
+
+def voice_hints(user_key):
+    """Item names the user has used (newest first), then saved Taiwan-price items."""
+    def own_items():
+        trip_name = get_active_trip(user_key)
+        expenses = list_expenses(user_key, trip_name)
+        return [str(e.get("item", "")) for e in reversed(expenses)][:60]
+
+    def price_items():
+        return [str(i.get("item", "")) for i in list_taiwan_prices_from_sheet()][:60]
+
+    return cached(("own", user_key), own_items) + cached(("prices",), price_items)
+
+
 def handle_voice(user_key, platform, data, mime_type, seconds, run_text):
     """run_text(user_key, platform, text) handles a typed line (app.py)."""
     if seconds and seconds > MAX_VOICE_SECONDS:
         return VOICE_TOO_LONG_REPLY
 
+    hints = voice_hints(user_key)
+
     try:
-        result = read_voice(data, mime_type)
+        result = read_voice(data, mime_type, hints)
     except (AINotConfigured, AIUnavailable) as e:
         return failed_reply(e)
 
