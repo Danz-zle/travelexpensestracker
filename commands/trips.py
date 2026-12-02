@@ -237,6 +237,13 @@ def handle_mytrips(user_key):
         "刪除：DELETETRIP 名稱"
     )
 
+    # On a trip: end it with one tap (sends 結束旅程).
+    if active_lines and not any(
+        is_default_trip(t.get("trip_name", ""))
+        for t in trips if str(t.get("is_active", "")).lower() == "true"
+    ):
+        return Reply(message, [("🏁 結束旅程", "結束旅程")])
+
     return message
 
 

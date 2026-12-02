@@ -79,7 +79,7 @@ def handle_help():
         "今天 ・ 昨天 ・ 本週 ・ 本月 ・ 上個月\n"
         "本趟 → 整趟合計、每日平均、預算\n\n"
         "🧾 明細與刪除\n"
-        "EXPENSE → 本趟／日常全部明細\n"
+        "EXPENSE → 目前旅程（或日常）的全部明細\n"
         "RECENT → 最近 10 筆（RECENT 20 更多）\n"
         "DELETEEXPENSE 2 → 刪除 RECENT 第 2 筆\n"
         "BUDGET 30000 → 設定預算\n\n"

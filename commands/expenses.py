@@ -458,11 +458,12 @@ def handle_recent(user_key, text):
 
         lines.append(f"{index}. {item}  {amount}")
 
-    return (
+    return Reply(
         f"🧾 最近 {len(lines)} 筆｜{bucket_label(trip_name)}\n\n"
         + "\n".join(lines) +
         f"\n\n合計 NT${money(shown_total)}\n"
-        "刪除第 2 筆：DELETEEXPENSE 2｜更多：RECENT 20"
+        "刪除第 2 筆：DELETEEXPENSE 2｜更多：RECENT 20",
+        [("📋 全部明細", "全部明細")]
     )
 
 

@@ -25,26 +25,51 @@ from config import (
 
 # (button label, what it sends). Same order as the LINE picture:
 # top row left to right, then bottom row.
+# Version 2 (2 Dec 2026, owner approved the layout): the three report
+# buttons became one 📊 統計 (today, with buttons for the other periods).
 MENU = [
-    ("📊 今天", "今天"),
-    ("🧳 本趟", "本趟"),
-    ("📅 本月", "本月"),
-    ("🧾 最近", "最近"),
+    ("📊 統計", "統計"),
+    ("🧾 明細", "明細"),
+    ("🧳 旅程", "旅程"),
     ("🔍 比價", "比價"),
+    ("💰 預算", "預算"),
     ("📖 說明", "說明"),
 ]
 
+# Labels of the first menu (still on screen for some users until their
+# chat refreshes): keep them working.
+OLD_MENU_LABELS = {
+    "📊 今天": "今天",
+    "🧳 本趟": "本趟",
+    "📅 本月": "本月",
+    "🧾 最近": "最近",
+}
+
 # Telegram "/" commands -> the word they stand for.
 SLASH_COMMANDS = {
+    "/stats": ("統計", "花費統計（今天）"),
+    "/details": ("明細", "最近明細"),
+    "/trips": ("旅程", "我的旅程"),
+    "/budget": ("預算", "預算"),
     "/today": ("今天", "今天花費"),
     "/trip": ("本趟", "本趟合計"),
     "/month": ("本月", "本月花費"),
-    "/recent": ("最近", "最近 10 筆"),
     "/help": ("說明", "使用說明"),
 }
 
+# Old slash commands that still work but are no longer listed.
+OLD_SLASH_COMMANDS = {"/recent": "最近"}
+
 # Words that open existing commands.
 WORD_ALIASES = {
+    "統計": "今天",
+    "统计": "今天",
+    "旅程": "MYTRIPS",
+    "預算": "BUDGET",
+    "预算": "BUDGET",
+    "明細": "RECENT",
+    "明细": "RECENT",
+    "全部明細": "EXPENSE",
     "最近": "RECENT",
     "說明": "HELP",
     "说明": "HELP",
@@ -66,10 +91,14 @@ def menu_word(text):
             stripped = word
             break
 
+    stripped = OLD_MENU_LABELS.get(stripped, stripped)
+
     command = stripped.split("@", 1)[0].lower()
 
     if command in SLASH_COMMANDS:
         stripped = SLASH_COMMANDS[command][0]
+    elif command in OLD_SLASH_COMMANDS:
+        stripped = OLD_SLASH_COMMANDS[command]
 
     return WORD_ALIASES.get(stripped.lower(), WORD_ALIASES.get(stripped, stripped))
 
@@ -119,10 +148,12 @@ def register_telegram_commands():
 # LINE rich menu
 # -------------------------
 
-RICH_MENU_NAME = "travel-menu-v1"
+# A new name makes the bot create the new menu and make it the default
+# on the next start; the old "travel-menu-v1" stays unused in the account.
+RICH_MENU_NAME = "travel-menu-v2"
 LINE_API = "https://api.line.me/v2/bot"
 LINE_DATA_API = "https://api-data.line.me/v2/bot"
-IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "line_menu.png")
+IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "line_menu_v2.png")
 
 
 def rich_menu_definition():

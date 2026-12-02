@@ -501,6 +501,8 @@ YUAN
 
 # Current Version
 
+Version 3.5 (2 Dec 2026): new menu on Telegram and LINE (owner approved the layout): 📊 統計 (today's report with buttons for 昨天 / 本週 / 本月 / 本趟) · 🧾 明細 (latest 10 with 📋 全部明細 = EXPENSE) · 🧳 旅程 (MYTRIPS, with 🏁 結束旅程 on a trip) · 🔍 比價 · 💰 預算 (BUDGET) · 📖 說明. New LINE picture static/line_menu_v2.png (drawn as HTML/SVG in static/line_menu_v2.html, rendered with headless Chrome by static/make_line_menu_v2.sh); rich menu name travel-menu-v2. Old labels and slash commands (📊 今天, /today, /recent …) keep working. HELP: 「EXPENSE → 目前旅程（或日常）的全部明細」.
+
 Version 3.4 (2 Dec 2026): photo currency decided by rules, not by the AI's guess. Gemini reports the symbol printed beside the price ("currency_symbol"). A clear symbol (NT$, HK$, US$, S$, RM, ¥/円, ₩, ฿, €, ₫, ₱, RMB …) wins; "$", "元" or nothing is unclear, so on a trip the trip currency is used (「用本趟幣別 HKD」), otherwise the AI's guess is shown as a guess (「判斷為 JPY；不對請取消」). The draft and its buttons always show the currency that will be used.
 
 Version 3.3 (2 Dec 2026): voice amounts are converted by fixed rules from the words as spoken (Gemini returns "amount_said"; commands/media.spoken_amount: 一百五 = 150, 一千二 = 1200, 一萬八 = 18000, 一百零五 = 105), because Gemini turned 「一百五」 into 1500 (owner's Telegram test 13:10). The 🎤 line shows numbers as spoken. Photos: a plain "$" without a country is treated as unknown currency (trip currency used), because a Hong Kong price tag was read as TWD.
