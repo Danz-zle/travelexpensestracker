@@ -11,6 +11,7 @@ Reads photos and voice messages with Google's Gemini API (free tier).
 
 import base64
 import json
+import re
 import time
 
 import requests
@@ -166,13 +167,17 @@ Rules:
   "amount" its tax-included price, "what" as below. "item" / "amount" /
   "what" are then the first product. One product only: [].
 - "items" (receipt only, else []): every purchased line in order, at most
-  40. "name": the product translated into Traditional Chinese (Taiwan),
-  brand and model kept, short (e.g. "合利他命 EX Plus", "休足時間 腳底貼",
-  "龍角散 喉糖"). "qty": the quantity (1 if not shown). "amount": the
-  line total as printed (price × qty). Discounts and coupons are their
-  own lines with a negative amount (e.g. {"name": "自動折扣 30%",
-  "qty": 1, "amount": -1200}). Leave out subtotal, total, tax, tax-free
-  notes, points, payment, cash given and change.
+  80; do not stop early on a long receipt. "name": the product translated
+  into Traditional Chinese (Taiwan), brand and model kept, short (e.g.
+  "合利他命 EX Plus", "休足時間 腳底貼", "龍角散 喉糖", "大正百保能 黃金A",
+  "參天 FX Neo 眼藥水", "液體OK繃"). Translate EVERY name, also the
+  last lines of a long list; a name must never contain kana or hangul.
+  "qty": the quantity (1 if not shown). "amount": the line total after
+  its own discount: a discount or coupon printed under an item (値引,
+  割引, クーポン, 할인, off) is NOT a separate line; subtract it from that
+  item. A discount for the whole receipt is one line named "折扣" with a
+  negative amount. Leave out subtotal, total, tax, tax-free notes,
+  points, payment, cash given and change.
 - "currency_symbol": exactly what is printed next to the amount
   ("$", "HK$", "NT$", "¥", "円", "₩", "元", "฿" …), or "" if nothing is
   printed. Do not guess here.
@@ -276,7 +281,50 @@ def read_voice(data, mime_type, hints=()):
     return ask_gemini(prompt, [(data, mime_type or "audio/ogg")], GEMINI_VOICE_MODELS)
 
 
-def ask_gemini(prompt, files, models=None):
+# Kana and hangul: left in a name means it was not translated.
+NOT_TRANSLATED = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]")
+
+TRANSLATE_PROMPT = """Rewrite each name below the way a Taiwanese traveller would write it:
+Traditional Chinese (Taiwan), the Chinese brand name Taiwanese know if
+there is one (パブロン -> 百保能, サンテ -> 參天, ロート -> 樂敦,
+メンソレータム -> 曼秀雷敦, キャベジン -> 克潰精), otherwise the brand in
+Latin letters. Keep Latin letters, numbers and sizes as they are. No kana,
+no hangul. Short. Same order and the same number of names.
+Answer with JSON only: {"names": [string, ...]}
+
+Names:
+"""
+
+TRANSLATE_SECONDS = 10
+
+
+def translate_names(names):
+    """Second, text-only request for names Gemini left in kana / hangul.
+    Returns the new names in the same order, or None (keep the old ones)."""
+    names = [str(n) for n in names]
+
+    if not names:
+        return []
+
+    try:
+        answer = ask_gemini(
+            TRANSLATE_PROMPT + "\n".join(f"{i}. {n}" for i, n in enumerate(names, start=1)),
+            [],
+            total_seconds=TRANSLATE_SECONDS,
+        )
+    except (AINotConfigured, AIUnavailable):
+        return None
+
+    new = answer.get("names")
+
+    if not isinstance(new, list) or len(new) != len(names):
+        print("Translate names: answer not usable")
+        return None
+
+    return [str(n or "").strip() or old for n, old in zip(new, names)]
+
+
+def ask_gemini(prompt, files, models=None, total_seconds=None):
     """
     files: [(bytes, mime_type)] sent inline after the prompt.
     Returns the JSON object Gemini answered with (a dict).
@@ -303,7 +351,7 @@ def ask_gemini(prompt, files, models=None):
     # request (400), is over its free daily quota (429) or is busy (5xx).
     # Also after a timeout, while time is left. Not after a key problem
     # (401 / 403).
-    deadline = time.time() + GEMINI_TOTAL_SECONDS
+    deadline = time.time() + (total_seconds or GEMINI_TOTAL_SECONDS)
 
     for model in (models or GEMINI_MODELS):
         started = time.time()

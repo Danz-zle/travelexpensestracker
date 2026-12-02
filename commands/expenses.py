@@ -522,9 +522,22 @@ def handle_receipt_details(user_key, text):
             "只有拍收據、按 ✅ 記帳的才會保存內容。"
         )
 
-    numbered = "\n".join(
-        f"{n}. {line}" for n, line in enumerate(details.split("\n"), start=1)
-    )
+    lines = details.split("\n")
+    shown = []
+    used = 0
+
+    # One chat message holds 4,096 characters (Telegram).
+    for n, line in enumerate(lines, start=1):
+        entry = f"{n}. {line}"
+
+        if used + len(entry) > 3800:
+            shown.append(f"…還有 {len(lines) - n + 1} 項（訊息放不下；完整內容在 Google Sheets 的 details 欄）")
+            break
+
+        shown.append(entry)
+        used += len(entry) + 1
+
+    numbered = "\n".join(shown)
 
     return f"📄 {item}  {currency} {money(original_price)} 的內容：\n\n{numbered}"
 

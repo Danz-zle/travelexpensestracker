@@ -19,8 +19,10 @@ from ai_reader import (
     AINotConfigured,
     AIUnavailable,
     MAX_VOICE_SECONDS,
+    NOT_TRANSLATED,
     read_photo,
     read_voice,
+    translate_names,
 )
 from config import SUPPORTED_CURRENCIES
 from commands.quick import ask_end_trip, trip_currency
@@ -262,11 +264,15 @@ def photo_currency(user_key, result):
 
     return None, "\n（看不出幣別，記帳時會用目前的幣別）"
 
-MAX_RECEIPT_ITEMS = 40
+MAX_RECEIPT_ITEMS = 80
+DISCOUNT_NAME = "折扣"
+ITEM_DISCOUNT_WORDS = re.compile(r"(割引|値引|值引|クーポン|할인|쿠폰|coupon|off)", re.IGNORECASE)
 
 
 def receipt_items(result):
-    """[(name, qty, amount)] from Gemini's item list, cleaned."""
+    """[(name, qty, amount, discount)] from Gemini's item list, cleaned. A discount
+    line (negative amount) is folded into the item above it, so the list
+    shows what each item really cost: 「洗面乳 ×4（折 64）　1,188」."""
     items = []
 
     for line in result.get("items") or []:
@@ -286,10 +292,87 @@ def receipt_items(result):
         except (TypeError, ValueError):
             qty = 1
 
-        if name and amount:
-            items.append((name, max(qty, 1), amount))
+        if not amount:
+            continue
 
-    return items[:MAX_RECEIPT_ITEMS]
+        # A discount printed under an item in the shop's language
+        # (クーポン割引 5%, 値引, 할인) belongs to that item. A discount
+        # Gemini already named in Chinese (「折扣」「自動折扣 30%」) is
+        # kept as its own line: it may be for the whole receipt.
+        item_discount = bool(NOT_TRANSLATED.search(name)) or bool(ITEM_DISCOUNT_WORDS.search(name)) or not name
+
+        if amount < 0 and item_discount and items and items[-1][2] + amount > 0 and not items[-1][3]:
+            prev_name, prev_qty, prev_amount, _, prev_off = items[-1]
+            items[-1] = (prev_name, prev_qty, prev_amount + amount, False, prev_off - amount)
+            continue
+
+        if amount < 0:
+            # Its own line, always in Chinese.
+            items.append((name if name and not item_discount else DISCOUNT_NAME, 1, amount, True, 0))
+        elif name:
+            items.append((name, max(qty, 1), amount, False, 0))
+
+    return [(name, qty, amount, off) for name, qty, amount, _, off in items[:MAX_RECEIPT_ITEMS]]
+
+
+def translate_leftovers(item, items, products):
+    """Gemini sometimes leaves names in katakana / hangul, mostly on long
+    receipts. Ask once more, text only, for just those names. On any
+    problem the names stay as read."""
+    names = []
+
+    if NOT_TRANSLATED.search(item or ""):
+        names.append(item)
+
+    names += [n for n, _, _, _ in items if NOT_TRANSLATED.search(n)]
+    names += [n for n, _, _ in products if NOT_TRANSLATED.search(n)]
+
+    if not names:
+        return item, items, products
+
+    unique = list(dict.fromkeys(names))
+    new = translate_names(unique)
+    print(f"Translate names: {len(unique)} left in kana / hangul, {'fixed' if new else 'kept'}")
+
+    if not new:
+        return item, items, products
+
+    mapping = {
+        old: (clean_item(fresh).lstrip("=+-@ ") or old)
+        for old, fresh in zip(unique, new)
+    }
+
+    def swap(name, limit):
+        fresh = mapping.get(name, name)
+        return fresh[:limit]
+
+    item = swap(item, 30) if item else item
+    items = [(swap(n, 40), q, a, off) for n, q, a, off in items]
+    products = [(swap(n, 30), a, w) for n, a, w in products]
+
+    return item, items, products
+
+
+MAX_LIST_CHARS = 3000
+
+
+def numbered_list(lines):
+    """Numbered lines, cut to fit one chat message (Telegram: 4,096
+    characters); everything is still saved."""
+    shown = []
+    used = 0
+
+    for n, line in enumerate(lines, start=1):
+        entry = f"{n}. {line}"
+
+        if used + len(entry) > MAX_LIST_CHARS:
+            shown.append(f"…還有 {len(lines) - n + 1} 項（全部會保存，記帳後用「內容」查看）")
+            break
+
+        shown.append(entry)
+        used += len(entry) + 1
+
+    return "\n".join(shown)
 
 
 def money_plain(amount):
@@ -303,9 +386,10 @@ def details_text(items):
     """One line per item: 「合利他命 EX Plus ×2　11,094」."""
     lines = []
 
-    for name, qty, amount in items:
+    for name, qty, amount, off in items:
         count = f" ×{qty}" if qty > 1 else ""
-        lines.append(f"{name}{count}　{money_plain(amount)}")
+        discount = f"（折 {money_plain(off)}）" if off else ""
+        lines.append(f"{name}{count}{discount}　{money_plain(amount)}")
 
     return "\n".join(lines)
 
@@ -546,6 +630,7 @@ def handle_photo(user_key, images):
     total_missing = False
 
     products = price_products(result) if kind == "price_tag" else []
+    item, items, products = translate_leftovers(item, items, products)
 
     # Structure only, never what was read (for checking misreads in the log).
     print(f"Photo read: photos={len(images)} type={kind or '-'} amount={'yes' if amount else 'no'} "
@@ -559,7 +644,7 @@ def handle_photo(user_key, images):
     # A long receipt photographed without its bottom: no 合計, but the
     # lines can be read. Use their sum and say so clearly.
     if not amount and items:
-        listed = sum(a for _, _, a in items)
+        listed = sum(a for _, _, a, _ in items)
 
         if listed > 0:
             kind, amount, total_missing = "receipt", clean_amount(listed), True
@@ -592,11 +677,9 @@ def handle_photo(user_key, images):
         item_block = ""
 
         if items:
-            numbered = "\n".join(
-                f"{n}. {line}" for n, line in enumerate(details_text(items).split("\n"), start=1)
-            )
+            numbered = numbered_list(details_text(items).split("\n"))
             item_block = f"\n\n📄 內容（已翻譯）：\n{numbered}"
-            listed = sum(a for _, _, a in items)
+            listed = sum(a for _, _, a, _ in items)
 
             # Say so when the lines do not add up to the total (tax added
             # at the end, a line not read …); the total paid is what counts.
