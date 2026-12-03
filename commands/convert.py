@@ -98,7 +98,9 @@ NUMBER = re.compile(r"(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*(萬|万|千|[kK](?![A-Z
 FEE_NOTE = f"含 {CARD_FEE_RATE * 100:g}% 海外手續費"
 RATE_NOTE = "匯率為每日中間價，換匯店實際會少一點"
 
-TABLE_BUTTON_CODES = ["JPY", "KRW", "USD", "HKD", "THB", "EUR", "SGD", "CNY"]
+# Buttons under the table: every currency the bot knows by name, plus two
+# common others (LINE allows 13 quick-reply buttons; 12 are used).
+TABLE_BUTTON_CODES = ["JPY", "KRW", "USD", "HKD", "SGD", "MYR", "THB", "VND", "PHP", "CNY", "EUR", "GBP", "AUD"]
 
 
 # -------------------------
@@ -393,11 +395,12 @@ def table_amounts(twd_rate):
 
 
 def table_buttons(code):
-    return [(f"💱 {c}", f"換算 {c}") for c in TABLE_BUTTON_CODES if c != code][:6]
+    return [(f"💱 {c}", f"換算 {c}") for c in TABLE_BUTTON_CODES if c != code][:12]
 
 
 USAGE = (
     "💱 換算：SGD 500 HKD・500 新幣 換 港幣・JPY 3000\n"
+    "　其他幣別：換算 GBP（任何三碼幣別都可以）\n"
     "🔍 比價：比價 AirPods Pro JPY 39800（旅程中可省略幣別）\n"
     "　知道台灣價：比價 AirPods Pro 39800 台灣 7490"
 )

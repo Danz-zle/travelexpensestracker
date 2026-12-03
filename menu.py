@@ -28,8 +28,8 @@ from config import (
 # Version 2 (2 Dec 2026, owner approved the layout): the three report
 # buttons became one 📊 統計 (today, with buttons for the other periods).
 # 3 Dec 2026: 🔍 比價 became 💱 換算・比價 (conversion table + how to
-# compare). The LINE picture keeps the old label until the owner approves
-# a new one; its area sends 比價, which shows the same reply.
+# compare). LINE picture version 3 (owner approved 3 Dec 12:31) shows it;
+# 比價 typed alone still gives the same reply.
 MENU = [
     ("📊 統計", "統計"),
     ("🧾 明細", "明細"),
@@ -154,11 +154,11 @@ def register_telegram_commands():
 # -------------------------
 
 # A new name makes the bot create the new menu and make it the default
-# on the next start; the old "travel-menu-v1" stays unused in the account.
-RICH_MENU_NAME = "travel-menu-v2"
+# on the next start; older menus (v1, v2) stay unused in the account.
+RICH_MENU_NAME = "travel-menu-v3"
 LINE_API = "https://api.line.me/v2/bot"
 LINE_DATA_API = "https://api-data.line.me/v2/bot"
-IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "line_menu_v2.jpg")
+IMAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "line_menu_v3.jpg")
 
 
 def rich_menu_definition():

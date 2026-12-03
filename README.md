@@ -501,6 +501,8 @@ YUAN
 
 # Current Version
 
+Version 3.13 (3 Dec 2026): the conversion table offers 12 currency buttons (JPY KRW USD HKD SGD MYR THB VND PHP CNY EUR GBP / AUD) and says any 3-letter code can be typed (換算 GBP). LINE rich menu version 3 (travel-menu-v3, static/line_menu_v3.jpg, 💱 換算・比價 button sending 換算) approved by the owner and made the default on start.
+
 Version 3.12 (3 Dec 2026): currency converter (commands/convert.py), saves nothing. 「SGD 500 HKD」「500 新幣 換 港幣」「100 USD to JPY」: any currency to any (Chinese names for common currencies, any ISO code in capitals), with the NT$ value. 「JPY 3000」「5萬日幣」, or just 「3000」 on a trip abroad: NT$ and card price (1.5% fee); 「NT$1000」 on a trip: local money. 「換算」「匯率」「比價」 alone, 「換算 KRW」, 「RATE JPY」, /convert: a table of round amounts (about NT$20 to NT$20,000) with card prices, plus how to convert and compare. Menu button 🔍 比價 → 💱 換算・比價 (Telegram now; the old label still works). LINE picture version 3 drawn (static/line_menu_v3.html / .jpg) and waiting for the owner's OK; until then the LINE menu keeps 比價, which shows the same reply. exchange.get_rates caches each base currency for an hour (one request for a table). Rates are daily mid-market rates.
 
 Version 3.11 (3 Dec 2026): 「內容 N」 uses the numbers of the list the user saw last: EXPENSE counts oldest first, 明細 newest first (owner typed 內容 5 after EXPENSE and got 明細's #5). Kept in memory for 30 minutes (state.LAST_SHOWN_LIST); otherwise 明細's numbers. EXPENSE and 明細 footers name the receipt's real number. A one-word typo of a command (「espenses」) gets 「你是不是要輸入 EXPENSE？」 with a button (button only for commands that change nothing). Multi-photo prompt: overlapping lines between photos listed once, item sum checked against the total.
