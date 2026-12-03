@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<!-- LINE rich menu picture, version 3 (3 Dec 2026): same as version 2,
+     the 比價 card became 換算・比價. Rendered to static/line_menu_v3.jpg by
+     static/make_line_menu_v3.sh (headless Chrome).
+     Icons are drawn here (SVG gradients), no emoji font needed.
+     Themes: light (default), #dark, #vivid. -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 2500px; height: 843px; overflow: hidden;
+    background:
+      radial-gradient(1200px 600px at 10% 0%, #E3ECFF 0%, rgba(227,236,255,0) 70%),
+      radial-gradient(1100px 650px at 95% 100%, #FFE6EE 0%, rgba(255,230,238,0) 70%),
+      linear-gradient(135deg, #F3F6FF 0%, #F8F4FF 50%, #FFF5F2 100%);
+    font-family: "Noto Sans CJK TC", "Noto Sans TC", sans-serif;
+  }
+  .grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr);
+    width: 2500px; height: 843px; box-sizing: border-box; padding: 26px; gap: 26px;
+  }
+  .card {
+    position: relative; border-radius: 56px;
+    background: linear-gradient(160deg, #FFFFFF 0%, #FBFCFF 55%, #F2F5FC 100%);
+    box-shadow: 0 22px 44px rgba(38, 48, 102, 0.13), 0 4px 10px rgba(38, 48, 102, 0.06),
+                inset 0 2px 0 rgba(255,255,255,0.9);
+    display: flex; align-items: center; padding-left: 34px; overflow: hidden;
+  }
+  .card::after {      /* soft accent glow in the corner */
+    content: ""; position: absolute; right: -150px; bottom: -190px; width: 360px; height: 360px;
+    border-radius: 50%; background: var(--glow); opacity: 0.14; filter: blur(10px);
+  }
+  .icon { width: 290px; height: 290px; flex: none; }
+  /* 換算・比價 has five characters: smaller icon and text so it fits. */
+  .card.fx { padding-left: 22px; }
+  .card.fx .icon { width: 236px; height: 236px; }
+  .card.fx .text { margin-left: 14px; }
+  .card.fx .zh { font-size: 92px; letter-spacing: 0; }
+  .text { margin-left: 26px; }
+  .zh { font-size: 124px; font-weight: 900; color: #1D2140; letter-spacing: 6px; line-height: 1; }
+  .en { margin-top: 26px; font-size: 36px; font-weight: 700; letter-spacing: 7px; color: var(--accent); }
+  /* ---- Theme "dark" ---- */
+  body.dark {
+    background:
+      radial-gradient(1100px 600px at 8% 0%, #2B2F7A 0%, rgba(43,47,122,0) 70%),
+      radial-gradient(1100px 650px at 95% 100%, #5A1F5E 0%, rgba(90,31,94,0) 70%),
+      linear-gradient(135deg, #0D1030 0%, #151338 50%, #1E1030 100%);
+  }
+  body.dark .card {
+    background: linear-gradient(160deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.05) 100%);
+    box-shadow: 0 24px 48px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.18);
+    border: 2px solid rgba(255,255,255,0.10);
+  }
+  body.dark .card::after { opacity: 0.38; filter: blur(30px); width: 420px; height: 420px; right: -160px; bottom: -200px; }
+  body.dark .zh { color: #FFFFFF; }
+  body.dark .en { filter: brightness(1.55) saturate(1.25); font-size: 54px; font-weight: 900;
+                  letter-spacing: 5px; margin-top: 20px; text-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+
+  /* ---- Theme "vivid": every card its own colour ---- */
+  body.vivid {
+    background: linear-gradient(135deg, #1A1446 0%, #241A5C 50%, #2D1648 100%);
+  }
+  body.vivid .card {
+    background: linear-gradient(140deg, var(--c1) 0%, var(--c2) 100%);
+    box-shadow: 0 22px 44px rgba(0,0,0,0.35), inset 0 2px 0 rgba(255,255,255,0.35);
+  }
+  body.vivid .card::before {      /* light plate behind the icon */
+    content: ""; position: absolute; left: 30px; top: 50%; width: 298px; height: 298px;
+    transform: translateY(-50%); border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.55), rgba(255,255,255,0.18) 70%);
+  }
+  body.vivid .icon { position: relative; }
+  body.vivid .card::after { background: #FFFFFF; opacity: 0.12; filter: blur(4px); }
+  body.vivid .zh { color: #FFFFFF; text-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+  body.vivid .en { color: rgba(255,255,255,0.92); }
+  body.vivid .card:nth-child(1) { --c1: #5B4CF0; --c2: #9A7CFF; }
+  body.vivid .card:nth-child(2) { --c1: #0FA888; --c2: #3FD9B4; }
+  body.vivid .card:nth-child(3) { --c1: #F0661A; --c2: #FFA74A; }
+  body.vivid .card:nth-child(4) { --c1: #E02E62; --c2: #FF7AA2; }
+  body.vivid .card:nth-child(5) { --c1: #D98A00; --c2: #F7BE2D; }
+  body.vivid .card:nth-child(6) { --c1: #137FD6; --c2: #4CC2FF; }
+</style>
+<script>
+  // file.html#dark or #vivid picks a theme (default: light).
+  document.addEventListener("DOMContentLoaded", function () {
+    var theme = location.hash.replace("#", "");
+    if (theme) document.body.className = theme;
+  });
+</script>
+</head>
+<body>
+<div class="grid">
+
+  <!-- 統計: 3D bars -->
+  <div class="card" style="--accent:#4F5BD5; --glow:#6C7BFF">
+    <svg class="icon" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="sh1" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1D2140" stop-opacity=".28"/><stop offset="1" stop-color="#1D2140" stop-opacity="0"/></radialGradient>
+        <linearGradient id="b1f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5EE7C8"/><stop offset="1" stop-color="#14B892"/></linearGradient>
+        <linearGradient id="b2f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FB2FF"/><stop offset="1" stop-color="#3D6FF2"/></linearGradient>
+        <linearGradient id="b3f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B79BFF"/><stop offset="1" stop-color="#7047E8"/></linearGradient>
+      </defs>
+      <ellipse cx="104" cy="178" rx="78" ry="12" fill="url(#sh1)"/>
+      <!-- bar: front, side, top -->
+      <g>
+        <rect x="32" y="112" width="36" height="60" rx="5" fill="url(#b1f)"/>
+        <polygon points="68,112 82,103 82,163 68,172" fill="#0E8F72"/>
+        <polygon points="32,112 46,103 82,103 68,112" fill="#9CF3DE"/>
+      </g>
+      <g>
+        <rect x="80" y="72" width="36" height="100" rx="5" fill="url(#b2f)"/>
+        <polygon points="116,72 130,63 130,163 116,172" fill="#2A52C2"/>
+        <polygon points="80,72 94,63 130,63 116,72" fill="#B8D3FF"/>
+      </g>
+      <g>
+        <rect x="128" y="36" width="36" height="136" rx="5" fill="url(#b3f)"/>
+        <polygon points="164,36 178,27 178,163 164,172" fill="#5131B8"/>
+        <polygon points="128,36 142,27 178,27 164,36" fill="#DCCEFF"/>
+      </g>
+      <rect x="36" y="118" width="8" height="46" rx="4" fill="#fff" opacity=".45"/>
+      <rect x="84" y="78" width="8" height="86" rx="4" fill="#fff" opacity=".45"/>
+      <rect x="132" y="42" width="8" height="122" rx="4" fill="#fff" opacity=".45"/>
+    </svg>
+    <div class="text"><div class="zh">統計</div><div class="en">STATS</div></div>
+  </div>
+
+  <!-- 明細: receipt -->
+  <div class="card" style="--accent:#1C9E7A; --glow:#2FD3A6">
+    <svg class="icon" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="sh2" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1D2140" stop-opacity=".26"/><stop offset="1" stop-color="#1D2140" stop-opacity="0"/></radialGradient>
+        <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E3E9F5"/></linearGradient>
+        <linearGradient id="band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2FD3A6"/><stop offset="1" stop-color="#119A79"/></linearGradient>
+      </defs>
+      <ellipse cx="102" cy="182" rx="66" ry="10" fill="url(#sh2)"/>
+      <g transform="rotate(-7 100 100)">
+        <path d="M52 22 H152 V172 l-10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 Z" fill="#C7D0E2" transform="translate(7 6)"/>
+        <path d="M52 22 H152 V172 l-10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 -10 -8 -10 8 Z" fill="url(#paper)"/>
+        <rect x="52" y="22" width="100" height="26" fill="url(#band)"/>
+        <rect x="64" y="62" width="50" height="8" rx="4" fill="#AEB8CC"/><rect x="124" y="62" width="18" height="8" rx="4" fill="#AEB8CC"/>
+        <rect x="64" y="80" width="40" height="8" rx="4" fill="#AEB8CC"/><rect x="124" y="80" width="18" height="8" rx="4" fill="#AEB8CC"/>
+        <rect x="64" y="98" width="56" height="8" rx="4" fill="#AEB8CC"/><rect x="128" y="98" width="14" height="8" rx="4" fill="#AEB8CC"/>
+        <rect x="62" y="118" width="80" height="3" rx="1.5" fill="#D3DAE8"/>
+        <rect x="64" y="132" width="34" height="12" rx="6" fill="#1C9E7A"/><rect x="110" y="132" width="32" height="12" rx="6" fill="#1C9E7A"/>
+        <rect x="58" y="26" width="6" height="140" rx="3" fill="#fff" opacity=".7"/>
+      </g>
+    </svg>
+    <div class="text"><div class="zh">明細</div><div class="en">DETAILS</div></div>
+  </div>
+
+  <!-- 旅程: suitcase -->
+  <div class="card" style="--accent:#E8741E; --glow:#FFA24D">
+    <svg class="icon" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="sh3" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1D2140" stop-opacity=".28"/><stop offset="1" stop-color="#1D2140" stop-opacity="0"/></radialGradient>
+        <linearGradient id="case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC56B"/><stop offset=".55" stop-color="#FF9534"/><stop offset="1" stop-color="#EE6A14"/></linearGradient>
+        <linearGradient id="caseSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D95E10"/><stop offset="1" stop-color="#B04608"/></linearGradient>
+        <linearGradient id="strap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4A2A"/><stop offset="1" stop-color="#4E2C16"/></linearGradient>
+      </defs>
+      <ellipse cx="102" cy="184" rx="72" ry="10" fill="url(#sh3)"/>
+      <path d="M78 52 V36 a10 10 0 0 1 10 -10 H112 a10 10 0 0 1 10 10 V52" fill="none" stroke="#5A3A24" stroke-width="10" stroke-linecap="round"/>
+      <rect x="44" y="56" width="124" height="116" rx="22" fill="url(#caseSide)"/>
+      <rect x="34" y="50" width="124" height="116" rx="22" fill="url(#case)"/>
+      <rect x="62" y="50" width="14" height="116" fill="url(#strap)" opacity=".9"/>
+      <rect x="116" y="50" width="14" height="116" fill="url(#strap)" opacity=".9"/>
+      <rect x="58" y="98" width="22" height="16" rx="4" fill="#F4D7A1"/><rect x="112" y="98" width="22" height="16" rx="4" fill="#F4D7A1"/>
+      <circle cx="58" cy="176" r="8" fill="#3B2A22"/><circle cx="138" cy="176" r="8" fill="#3B2A22"/>
+      <path d="M48 62 q30 -8 60 -2" stroke="#fff" stroke-width="8" stroke-linecap="round" fill="none" opacity=".55"/>
+      <circle cx="140" cy="136" r="13" fill="#4F5BD5"/><circle cx="140" cy="136" r="5" fill="#fff"/>
+    </svg>
+    <div class="text"><div class="zh">旅程</div><div class="en">TRIPS</div></div>
+  </div>
+
+  <!-- 換算・比價: two coins with exchange arrows + small price tag -->
+  <div class="card fx" style="--accent:#D63864; --glow:#FF5C8A">
+    <svg class="icon" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="sh4" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1D2140" stop-opacity=".26"/><stop offset="1" stop-color="#1D2140" stop-opacity="0"/></radialGradient>
+        <linearGradient id="coinA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE38A"/><stop offset=".55" stop-color="#F7B92E"/><stop offset="1" stop-color="#D98A00"/></linearGradient>
+        <linearGradient id="coinB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9CF2DC"/><stop offset=".55" stop-color="#2FC9A2"/><stop offset="1" stop-color="#0E8F72"/></linearGradient>
+        <linearGradient id="arrow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FB0"/><stop offset="1" stop-color="#E23766"/></linearGradient>
+      </defs>
+      <ellipse cx="100" cy="186" rx="74" ry="10" fill="url(#sh4)"/>
+      <circle cx="70" cy="76" r="48" fill="#B87400" transform="translate(4 6)"/>
+      <circle cx="70" cy="76" r="48" fill="url(#coinA)"/>
+      <circle cx="70" cy="76" r="38" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>
+      <text x="70" y="94" font-family="Arial Black, Arial" font-weight="900" font-size="50" fill="#fff" text-anchor="middle">¥</text>
+      <circle cx="132" cy="128" r="48" fill="#0A6F58" transform="translate(4 6)"/>
+      <circle cx="132" cy="128" r="48" fill="url(#coinB)"/>
+      <circle cx="132" cy="128" r="38" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>
+      <text x="132" y="146" font-family="Arial Black, Arial" font-weight="900" font-size="50" fill="#fff" text-anchor="middle">$</text>
+      <path d="M128 40 a62 62 0 0 1 40 40" stroke="url(#arrow)" stroke-width="12" stroke-linecap="round" fill="none"/>
+      <path d="M158 70 l14 18 l6 -24 z" fill="#E23766"/>
+      <path d="M72 164 a62 62 0 0 1 -40 -40" stroke="url(#arrow)" stroke-width="12" stroke-linecap="round" fill="none"/>
+      <path d="M42 134 l-14 -18 l-6 24 z" fill="#FF8FB0"/>
+    </svg>
+    <div class="text"><div class="zh">換算・比價</div><div class="en">FX · PRICE</div></div>
+  </div>
+
+  <!-- 預算: coin stack -->
+  <div class="card" style="--accent:#C98A00; --glow:#FFC83D">
+    <svg class="icon" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="sh5" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1D2140" stop-opacity=".28"/><stop offset="1" stop-color="#1D2140" stop-opacity="0"/></radialGradient>
+        <linearGradient id="coinSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E09A00"/><stop offset=".35" stop-color="#FFD966"/><stop offset=".7" stop-color="#F2B100"/><stop offset="1" stop-color="#C47F00"/></linearGradient>
+        <radialGradient id="coinTop" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="#FFF4C2"/><stop offset=".55" stop-color="#FFD54A"/><stop offset="1" stop-color="#E8A300"/></radialGradient>
+      </defs>
+      <ellipse cx="100" cy="184" rx="76" ry="11" fill="url(#sh5)"/>
+      <!-- back stack -->
+      <g transform="translate(26 0)">
+        <rect x="78" y="96" width="64" height="70" fill="url(#coinSide)"/>
+        <ellipse cx="110" cy="166" rx="32" ry="10" fill="#C47F00"/>
+        <line x1="78" y1="120" x2="142" y2="120" stroke="#C47F00" stroke-width="2" opacity=".6"/>
+        <line x1="78" y1="143" x2="142" y2="143" stroke="#C47F00" stroke-width="2" opacity=".6"/>
+        <ellipse cx="110" cy="96" rx="32" ry="10" fill="url(#coinTop)"/>
+      </g>
+      <!-- front stack -->
+      <rect x="40" y="118" width="70" height="52" fill="url(#coinSide)"/>
+      <ellipse cx="75" cy="170" rx="35" ry="11" fill="#C47F00"/>
+      <line x1="40" y1="136" x2="110" y2="136" stroke="#C47F00" stroke-width="2" opacity=".6"/>
+      <line x1="40" y1="153" x2="110" y2="153" stroke="#C47F00" stroke-width="2" opacity=".6"/>
+      <ellipse cx="75" cy="118" rx="35" ry="11" fill="url(#coinTop)"/>
+      <!-- standing coin -->
+      <circle cx="74" cy="72" r="40" fill="#D38C00"/>
+      <circle cx="70" cy="68" r="40" fill="url(#coinTop)"/>
+      <circle cx="70" cy="68" r="30" fill="none" stroke="#E0A000" stroke-width="4"/>
+      <text x="70" y="84" font-family="Arial Black, Arial" font-weight="900" font-size="44" fill="#B87400" text-anchor="middle">$</text>
+      <path d="M44 54 a32 32 0 0 1 22 -20" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity=".8"/>
+    </svg>
+    <div class="text"><div class="zh">預算</div><div class="en">BUDGET</div></div>
+  </div>
+
+  <!-- 說明: speech bubble -->
+  <div class="card" style="--accent:#1691C9; --glow:#3DB8F5">
+    <svg class="icon" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="sh6" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#1D2140" stop-opacity=".26"/><stop offset="1" stop-color="#1D2140" stop-opacity="0"/></radialGradient>
+        <linearGradient id="bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7AD7FF"/><stop offset=".55" stop-color="#2FA8EC"/><stop offset="1" stop-color="#1679C9"/></linearGradient>
+      </defs>
+      <ellipse cx="100" cy="184" rx="66" ry="10" fill="url(#sh6)"/>
+      <path d="M50 30 H150 a26 26 0 0 1 26 26 V118 a26 26 0 0 1 -26 26 H96 L64 172 L68 144 H50 a26 26 0 0 1 -26 -26 V56 a26 26 0 0 1 26 -26 Z" fill="#0F5E9E" transform="translate(6 7)"/>
+      <path d="M50 30 H150 a26 26 0 0 1 26 26 V118 a26 26 0 0 1 -26 26 H96 L64 172 L68 144 H50 a26 26 0 0 1 -26 -26 V56 a26 26 0 0 1 26 -26 Z" fill="url(#bub)"/>
+      <path d="M44 52 q4 -14 22 -14 H120" stroke="#fff" stroke-width="8" stroke-linecap="round" fill="none" opacity=".55"/>
+      <text x="103" y="124" font-family="Arial Black, Arial" font-weight="900" font-size="88" fill="#0F5E9E" text-anchor="middle" opacity=".35">?</text>
+      <text x="100" y="120" font-family="Arial Black, Arial" font-weight="900" font-size="88" fill="#FFFFFF" text-anchor="middle">?</text>
+    </svg>
+    <div class="text"><div class="zh">說明</div><div class="en">HELP</div></div>
+  </div>
+
+</div>
+</body>
+</html>

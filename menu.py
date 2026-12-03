@@ -27,11 +27,14 @@ from config import (
 # top row left to right, then bottom row.
 # Version 2 (2 Dec 2026, owner approved the layout): the three report
 # buttons became one 📊 統計 (today, with buttons for the other periods).
+# 3 Dec 2026: 🔍 比價 became 💱 換算・比價 (conversion table + how to
+# compare). The LINE picture keeps the old label until the owner approves
+# a new one; its area sends 比價, which shows the same reply.
 MENU = [
     ("📊 統計", "統計"),
     ("🧾 明細", "明細"),
     ("🧳 旅程", "旅程"),
-    ("🔍 比價", "比價"),
+    ("💱 換算・比價", "換算"),
     ("💰 預算", "預算"),
     ("📖 說明", "說明"),
 ]
@@ -39,6 +42,7 @@ MENU = [
 # Labels of the first menu (still on screen for some users until their
 # chat refreshes): keep them working.
 OLD_MENU_LABELS = {
+    "🔍 比價": "比價",
     "📊 今天": "今天",
     "🧳 本趟": "本趟",
     "📅 本月": "本月",
@@ -51,6 +55,7 @@ SLASH_COMMANDS = {
     "/details": ("明細", "最近明細"),
     "/trips": ("旅程", "我的旅程"),
     "/budget": ("預算", "預算"),
+    "/convert": ("換算", "換算・比價"),
     "/today": ("今天", "今天花費"),
     "/trip": ("本趟", "本趟合計"),
     "/month": ("本月", "本月花費"),

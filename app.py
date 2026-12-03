@@ -18,6 +18,7 @@ import keep_awake
 import menu
 
 from commands.utility import *
+from commands.convert import handle_conversion, handle_rate_table, parse_conversion, table_request
 from commands.shopping import *
 from commands.trips import *
 from commands.expenses import *
@@ -316,6 +317,11 @@ def route_text_message(user_key, platform, text):
         return handle_help()
     if is_status_command(text):
         return handle_status(user_key)
+    # 「換算」「匯率」「比價」 alone, 「換算 JPY」, 「RATE KRW」: conversion table.
+    table = table_request(text)
+
+    if table is not None:
+        return handle_rate_table(user_key, table)
     if is_rate_command(text):
         return handle_rate(text)
     if is_listprice_command(text):
@@ -376,6 +382,12 @@ def route_text_message(user_key, platform, text):
         return handle_home_button(user_key, platform, text)
     if is_currency_choice(user_key, text):
         return handle_currency_choice(user_key, platform, text)
+
+    # 「SGD 500 HKD」「JPY 3000」「3000」: convert, save nothing.
+    conversion = parse_conversion(text)
+
+    if conversion is not None:
+        return handle_conversion(user_key, conversion)
 
     compare = compare_argument(text)
 
