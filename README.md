@@ -172,7 +172,7 @@ Spreadsheet: "Travel Expense Tracker". Column order checked against the live she
 | Sheet1 | Timestamp, Item, Currency, Original Price, Converted TWD, Taiwan Price, Difference %, Decision, Raw Message | Log of every price check |
 | TaiwanPrices | item, taiwan_price | Taiwan reference prices |
 | Expenses | timestamp, user_key, trip_name, item, currency, original_price, converted_twd, platform, category | Expense records (category from Dec 2026; older rows blank) |
-| Budget | user_key, trip_name, budget_twd, last_updated | Budget per trip |
+| Budget | user_key, trip_name, budget_twd, last_updated, days | Budget per trip; days = planned trip length (Apps Script Version 11) |
 | Trips | user_key, trip_name, is_active, created_at, last_updated | Trips and the active trip |
 
 The Apps Script bound to this spreadsheet (Extensions → Apps Script, file Code.gs) is the only code that writes to it. Python never assumes column positions; it sends and reads named fields.
@@ -501,7 +501,7 @@ YUAN
 
 # Current Version
 
-Version 3.14 (4 Dec 2026): 「今天還能花」 daily budget for trips (commands/pace.py). Trip length saved with the budget: 「BUDGET 30000 5天」, or 「BUDGET 30000」 then the 「這趟幾天？」 buttons (send 「天數 N」), or 「天數 5」 / 「BUDGET 5天」 to change only the days. Day 1 = date of the trip's first expense (Taipei). Today's allowance = (budget − spent before today) ÷ days left including today; shown only in 📊 統計 (今天) and 💰 預算, never under records; says when today is over (and the new daily amount), when the budget is used up, or when the trip runs past its days. Needs Apps Script Version 11 (Budget column E "days"); with Version 10 the bot says the days were not saved and shows no line. sheets_api.get_budget_info returns (budget, days); days are read back after saving.
+Version 3.14 (4 Dec 2026): 「今天還能花」 daily budget for trips (commands/pace.py). Trip length saved with the budget: 「BUDGET 30000 5天」, or 「BUDGET 30000」 then the 「這趟幾天？」 buttons (send 「天數 N」), or 「天數 5」 / 「BUDGET 5天」 to change only the days. Day 1 = date of the trip's first expense (Taipei). Today's allowance = (budget − spent before today) ÷ days left including today; shown only in 📊 統計 (今天) and 💰 預算, never under records; says when today is over (and the new daily amount), when the budget is used up, or when the trip runs past its days. Needs Apps Script Version 11 (Budget column E "days"); with Version 10 the bot says the days were not saved and shows no line. sheets_api.get_budget_info returns (budget, days); days are read back after saving. Apps Script Version 11 deployed 4 Dec 2026 10:38 (same deployment ID); checked on Telegram the same day: 「BUDGET 5000 3天」 on 香港快閃1日遊 saved the days (no warning) and 預算 / 今天 showed the daily line (that trip was already over budget, so the line read 「預算已用完（第 3/3 天）」). Rollback: Manage deployments → edit → Version 10 (the bot then says the days were not saved).
 
 Version 3.13 (3 Dec 2026): the conversion table offers 12 currency buttons (JPY KRW USD HKD SGD MYR THB VND PHP CNY EUR GBP / AUD) and says any 3-letter code can be typed (換算 GBP). LINE rich menu version 3 (travel-menu-v3, static/line_menu_v3.jpg, 💱 換算・比價 button sending 換算) approved by the owner and made the default on start.
 
