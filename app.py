@@ -586,6 +586,9 @@ def line_webhook():
             # 📆 選日期 (LINE date picker): show that day's records.
             year, month, day = event["postback"]["params"]["date"].split("-")[:3]
             text = f"明細 {int(year)}/{int(month)}/{int(day)}"
+        elif event.get("type") == "follow":
+            # Someone added the bot (or unblocked it): the welcome.
+            text = "START"
         elif event.get("type") == "postback":
             # A quick-reply button was tapped.
             text = (event.get("postback") or {}).get("data", "")

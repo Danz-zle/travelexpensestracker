@@ -47,19 +47,27 @@ def is_rate_command(text):
     return text.lower().startswith("rate")
 
 
+TEST_NOTE = "（測試版：資料存在開發者的 Google 試算表，請勿記敏感資料）"
+
+
 def handle_start():
+    """/start on Telegram, and the welcome when someone adds the LINE bot."""
+    media = (
+        "📷 拍收據或價格標籤，自動翻成中文\n"
+        "🎤 也可以直接講語音\n"
+    ) if ai_reader.is_enabled() else ""
+
     return (
-        "👋 歡迎使用 Travel Expense Tracker\n\n"
-        "💰 記帳：直接輸入\n"
-        "拉麵 1200\n"
-        "（旅程中自動用當地幣別，也可寫：拉麵 JPY 1200）\n\n"
-        "🔍 比價台灣價：比價 AirPods Pro USD 199\n"
-        "💱 換算：SGD 500 HKD・JPY 3000\n\n"
-        "🧳 開始旅程：NEWTRIP 北海道 2027\n"
-        "🏁 旅程結束：結束旅程\n"
-        "📊 查看花費：今天 ・ 本月 ・ 本趟\n\n"
-        "📖 全部指令：HELP\n"
-        "👇 常用功能都在下方選單"
+        "👋 歡迎使用 旅遊記帳小幫手\n"
+        "出國記帳・比價・換算，打一句話就好\n\n"
+        "💰 記帳：拉麵 1200（旅程中自動用當地幣別）\n"
+        + media +
+        "🔍 比價：比價 AirPods JPY 39800\n"
+        "💱 換算：SGD 500 HKD\n"
+        "📊 統計：今天花多少、今天還能花多少\n"
+        "🧳 開始旅程：NEWTRIP 北海道 2027\n\n"
+        "👇 常用功能都在下方選單，先點「說明」看看\n"
+        + TEST_NOTE
     )
 
 

@@ -126,6 +126,53 @@ def telegram_keyboard():
     }
 
 
+# The bot's profile texts on Telegram (4 Dec 2026, owner: "ok follow your
+# lead"). About: on the bot's profile, max 120 characters. Description:
+# in an empty chat before the user presses Start, max 512.
+TELEGRAM_ABOUT = "出國記帳・比價・換算小幫手：打「拉麵 1200」就記帳，拍收據自動翻成中文，任何幣別都能換算。"
+TELEGRAM_DESCRIPTION = (
+    "✈️ 旅遊記帳小幫手\n"
+    "・記帳：打「拉麵 1200」，自動用當地幣別；也能拍收據或講語音\n"
+    "・比價：海外價 vs 台灣價，含刷卡手續費和退稅\n"
+    "・換算：SGD 500 HKD，任何幣別互換\n"
+    "・統計：今天花多少、今天還能花多少、每日明細\n\n"
+    "按「開始」，再點選單的「說明」。\n"
+    "測試版：資料存在開發者的 Google 試算表，請勿記敏感資料。"
+)
+
+
+def register_telegram_profile():
+    """Set the bot's About and Description texts. Never raises."""
+    if not TELEGRAM_BOT_TOKEN:
+        return
+
+    for method, field, text in (
+        ("setMyShortDescription", "short_description", TELEGRAM_ABOUT),
+        ("setMyDescription", "description", TELEGRAM_DESCRIPTION),
+    ):
+        try:
+            result = requests.post(TELEGRAM_BASE_URL + "/" + method, json={field: text}, timeout=10).json()
+            print(f"Telegram {method}:", "set" if result.get("ok") else "not set", flush=True)
+        except Exception as e:
+            print(f"Telegram {method}: error", type(e).__name__, flush=True)
+
+
+def log_line_bot_id():
+    """Print the LINE bot's public ID (@...), for invitations. Never raises."""
+    if not LINE_CHANNEL_ACCESS_TOKEN:
+        return
+
+    try:
+        info = requests.get(f"{LINE_API}/info", headers=_line_headers(), timeout=10)
+
+        if info.status_code == 200:
+            print("LINE bot ID:", info.json().get("basicId", "?"), flush=True)
+        else:
+            print("LINE bot ID: not read, HTTP", info.status_code, flush=True)
+    except Exception as e:
+        print("LINE bot ID: error", type(e).__name__, flush=True)
+
+
 def register_telegram_commands():
     """Set the "/" command list. Never raises."""
     if not TELEGRAM_BOT_TOKEN:
@@ -274,6 +321,8 @@ def start():
     """Register menus in the background so start-up is not delayed."""
     def run():
         register_telegram_commands()
+        register_telegram_profile()
         setup_line_rich_menu()
+        log_line_bot_id()
 
     threading.Thread(target=run, daemon=True).start()
