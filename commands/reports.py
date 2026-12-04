@@ -170,8 +170,24 @@ def handle_report(user_key, period):
 
     header = f"📅 {title}｜{bucket_name(trip_name)}"
 
+    # 今天 on a trip with budget and days: 「今天還能花」 (commands/pace.py).
+    pace_line = None
+
+    if period == "today" and not is_default_trip(trip_name):
+        from commands.pace import trip_daily_line  # pace imports this module
+
+        try:
+            pace_line = trip_daily_line(user_key, trip_name, expenses)
+        except Exception as e:
+            print("Daily budget line error:", type(e).__name__)
+
     if not rows:
-        return Reply(f"{header}\n\n這段期間還沒有花費紀錄。", buttons)
+        text = f"{header}\n\n這段期間還沒有花費紀錄。"
+
+        if pace_line:
+            text += f"\n\n{pace_line}"
+
+        return Reply(text, buttons)
 
     total = sum(to_number(e.get("converted_twd")) for e in rows)
 
@@ -211,6 +227,10 @@ def handle_report(user_key, period):
                 lines.append(f"✅ 預算 NT${money(budget)}，剩 NT${money(left)}")
             else:
                 lines.append(f"🚨 預算 NT${money(budget)}，超出 NT${money(-left)}")
+
+    if pace_line:
+        lines.append("")
+        lines.append(pace_line)
 
     return Reply("\n".join(lines), buttons)
 

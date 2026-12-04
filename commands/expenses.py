@@ -19,6 +19,7 @@ from sheets_api import (
     delete_expense,
     get_active_trip,
     get_budget,
+    get_budget_info,
     list_expenses,
     log_expense,
     recent_expenses,
@@ -325,12 +326,18 @@ def handle_spent(user_key, platform, text):
 
 
 def handle_budget(user_key, text):
+    from commands import pace  # imports reports, which must not import us back
+
     argument = remove_command(text, "budget")
+    with_days = pace.split_budget_argument(argument)
+
+    if with_days is not None:
+        return handle_budget_with_days(user_key, *with_days)
 
     budget = parse_amount(argument)
 
     if budget is None and has_digit(argument):
-        return "預算必須是正數，例如：BUDGET 30000"
+        return "預算必須是正數，例如：BUDGET 30000（旅程可加天數：BUDGET 30000 5天）"
 
     trip_name = get_active_trip(user_key)
 
@@ -351,11 +358,28 @@ def handle_budget(user_key, text):
             trip_name
         )
 
-        return (
+        reply = (
             f"💰 {bucket_label(trip_name)}\n"
             f"{format_budget_block(current_budget, total)}"
         )
 
+        if not is_default_trip(trip_name):
+            _, days = get_budget_info(user_key, trip_name)
+            line = pace.daily_line(current_budget, days, expenses)
+
+            if line:
+                reply += f"\n\n{line}"
+            elif not days:
+                reply += "\n\n📅 設定天數可看「今天還能花」：天數 5"
+
+        return reply
+
+    days = None
+
+    if not is_default_trip(trip_name):
+        _, days = get_budget_info(user_key, trip_name)
+
+    # Apps Script Version 11 keeps the saved days when none are sent.
     saved = set_budget(
         user_key,
         trip_name,
@@ -365,7 +389,42 @@ def handle_budget(user_key, text):
     if not saved:
         return "❌ 預算未儲存：Google Sheets 沒有確認，請稍後再試。"
 
-    return f"✅ 預算已設定：{bucket_label(trip_name)} NT${money(budget)}"
+    if is_default_trip(trip_name):
+        return f"✅ 預算已設定：{bucket_label(trip_name)} NT${money(budget)}"
+
+    if not days:
+        return pace.ask_days(trip_name, budget)
+
+    return pace.days_saved_reply(user_key, trip_name, budget, days)
+
+
+def handle_budget_with_days(user_key, budget, days):
+    """「BUDGET 30000 5天」 (budget and days) or 「BUDGET 5天」 (days only)."""
+    from commands import pace
+
+    if budget is None:
+        return pace.handle_days(user_key, f"天數 {days}")
+
+    trip_name = get_active_trip(user_key)
+
+    if budget <= 0:
+        return "預算必須是正數，例如：BUDGET 30000 5天"
+
+    if is_default_trip(trip_name):
+        if not set_budget(user_key, trip_name, budget):
+            return "❌ 預算未儲存：Google Sheets 沒有確認，請稍後再試。"
+
+        return f"✅ 預算已設定：{bucket_label(trip_name)} NT${money(budget)}\n（日常模式不用天數）"
+
+    if not pace.valid_days(days):
+        return f"天數要在 1 到 {pace.MAX_DAYS} 之間，例如：BUDGET 30000 5天"
+
+    problem = pace.save_days(user_key, trip_name, budget, days)
+
+    if problem:
+        return problem
+
+    return pace.days_saved_reply(user_key, trip_name, budget, days)
 
 
 def handle_expense(user_key):

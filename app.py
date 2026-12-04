@@ -19,6 +19,7 @@ import menu
 
 from commands.utility import *
 from commands.convert import handle_conversion, handle_rate_table, parse_conversion, table_request
+from commands.pace import handle_days, is_days_command
 from commands.shopping import *
 from commands.trips import *
 from commands.expenses import *
@@ -317,6 +318,10 @@ def route_text_message(user_key, platform, text):
         return handle_help()
     if is_status_command(text):
         return handle_status(user_key)
+    # 「天數 5」: trip length for 「今天還能花」 (commands/pace.py).
+    if is_days_command(text):
+        return handle_days(user_key, text)
+
     # 「換算」「匯率」「比價」 alone, 「換算 JPY」, 「RATE KRW」: conversion table.
     table = table_request(text)
 

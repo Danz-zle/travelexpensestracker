@@ -384,24 +384,32 @@ def trip_totals(user_key):
 # Budget
 # -------------------------
 
-def set_budget(user_key, trip_name, budget_twd):
+def set_budget(user_key, trip_name, budget_twd, days=None):
     """
     Returns True only when Google Sheets confirmed the budget was saved.
+    days (trip length) is stored by Apps Script Version 11 and later;
+    older versions ignore it, so callers check it with get_budget_info.
     """
-    result = call_sheets_api({
+    payload = {
         "action": "set_budget",
         "user_key": user_key,
         "trip_name": trip_name,
         "budget_twd": budget_twd
-    })
+    }
+
+    if days:
+        payload["days"] = int(days)
+
+    result = call_sheets_api(payload)
 
     return is_success(result)
 
 
-def get_budget(user_key, trip_name):
+def get_budget_info(user_key, trip_name):
     """
-    Returns the budget, or None when no budget is set.
-    Raises SheetsUnavailable when the lookup failed.
+    (budget, days): budget is None when no budget is set; days is None
+    when the trip length was never set (or Apps Script is older than
+    Version 11). Raises SheetsUnavailable when the lookup failed.
     """
     result = read_success_or_raise({
         "action": "get_budget",
@@ -409,10 +417,28 @@ def get_budget(user_key, trip_name):
         "trip_name": trip_name
     })
 
-    if result.get("found") is True:
-        try:
-            return float(result.get("budget_twd"))
-        except (TypeError, ValueError):
-            raise SheetsUnavailable("get_budget: bad budget")
+    if result.get("found") is not True:
+        return None, None
 
-    return None
+    try:
+        budget = float(result.get("budget_twd"))
+    except (TypeError, ValueError):
+        raise SheetsUnavailable("get_budget: bad budget")
+
+    try:
+        days = int(float(result.get("days")))
+    except (TypeError, ValueError):
+        days = None
+
+    if days is not None and not 1 <= days <= 99:
+        days = None
+
+    return budget, days
+
+
+def get_budget(user_key, trip_name):
+    """
+    Returns the budget, or None when no budget is set.
+    Raises SheetsUnavailable when the lookup failed.
+    """
+    return get_budget_info(user_key, trip_name)[0]
