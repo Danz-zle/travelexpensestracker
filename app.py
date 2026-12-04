@@ -24,6 +24,7 @@ from commands.shopping import *
 from commands.trips import *
 from commands.expenses import *
 from commands.reports import handle_report, report_period
+from commands.lists import handle_list, is_list_request
 from commands.quick import (
     compare_argument,
     handle_compare,
@@ -348,6 +349,7 @@ USAGE_LABELS = {
     "handle_conversion": "換算",
     "handle_compare": "比價",
     "handle_quick_record": "記帳",
+    "handle_list": "期間明細",
 }
 
 USAGE = {"platform": ""}
@@ -428,6 +430,9 @@ def route_text_message(user_key, platform, text):
         return handle_deletetrip(user_key, text)
     if is_spent_command(text):
         return handle_spent(user_key, platform, text)
+    # 本月明細 / 本趟明細 / 上個月明細 / 「12/1」 / EXPENSE (commands/lists.py).
+    if is_list_request(text):
+        return handle_list(user_key, text)
     if is_expense_command(text):
         return handle_expense(user_key)
     if is_budget_command(text):

@@ -7,7 +7,7 @@ from formatters import (
     money_text as money
 )
 from replies import Reply
-from commands.reports import trip_summary
+from commands.reports import bucket_total, trip_summary
 from sheets_api import (
     SheetsUnavailable,
     calculate_total_expenses,
@@ -214,7 +214,12 @@ def handle_mytrips(user_key):
                 trip_name
             )
 
-        line = f"{bucket_label(trip_name)}  NT${money(total)}"
+        # 日常 counts this month only (its budget is per month).
+        if is_default_trip(trip_name):
+            total = bucket_total(trip_name, list_expenses(user_key, trip_name))
+            line = f"{bucket_label(trip_name)}（本月）  NT${money(total)}"
+        else:
+            line = f"{bucket_label(trip_name)}  NT${money(total)}"
 
         if budget is not None:
             remaining = budget - total

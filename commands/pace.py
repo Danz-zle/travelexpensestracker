@@ -17,6 +17,7 @@ Words:
 - 「天數 5」「DAYS 5」「BUDGET 5天」: change only the days.
 """
 
+import calendar
 import re
 
 from commands import reports
@@ -128,6 +129,60 @@ def trip_daily_line(user_key, trip_name, expenses=None):
         expenses = list_expenses(user_key, trip_name)
 
     return daily_line(budget, days, expenses)
+
+
+def month_line(budget, expenses, today=None):
+    """日常: today's share of the monthly budget (resets on the 1st).
+    expenses: the 日常 expenses (any months; only this month counts)."""
+    if not budget:
+        return None
+
+    today = today or reports.now().date()
+    start = today.replace(day=1)
+    days_in_month = calendar.monthrange(today.year, today.month)[1]
+    days_left = days_in_month - today.day + 1
+
+    dated = [(expense_time(e), to_number(e.get("converted_twd"))) for e in expenses]
+    dated = [(t.date(), amount) for t, amount in dated if t and start <= t.date() <= today]
+
+    spent_before = sum(a for d, a in dated if d < today)
+    spent_today = sum(a for d, a in dated if d == today)
+    allowance = (budget - spent_before) / days_left
+
+    if allowance <= 0:
+        return f"🚨 本月預算已用完，超出 NT${money(spent_before - budget + spent_today)}"
+
+    left_today = allowance - spent_today
+
+    if left_today >= 0:
+        return f"💰 今天還能花 NT${money(left_today)}（本月還有 {days_left} 天，今天額度 NT${money(allowance)}）"
+
+    if days_left > 1:
+        after = (budget - spent_before - spent_today) / (days_left - 1)
+
+        if after > 0:
+            return f"🚨 今天超出 NT${money(-left_today)}，本月之後每天約 NT${money(after)}"
+
+        return f"🚨 今天超出 NT${money(-left_today)}，本月預算已用完"
+
+    return f"🚨 今天超出 NT${money(-left_today)}（本月最後一天）"
+
+
+def bucket_daily_line(user_key, trip_name, expenses=None):
+    """「今天還能花」 for the current bucket: the trip (budget + days) or
+    日常 (monthly budget). None when there is no budget."""
+    if not is_default_trip(trip_name):
+        return trip_daily_line(user_key, trip_name, expenses)
+
+    budget, _ = get_budget_info(user_key, trip_name)
+
+    if budget is None:
+        return None
+
+    if expenses is None:
+        expenses = list_expenses(user_key, trip_name)
+
+    return month_line(budget, expenses)
 
 
 # -------------------------

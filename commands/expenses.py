@@ -27,6 +27,7 @@ from sheets_api import (
     to_number
 )
 from categories import guess_category
+from commands import reports
 from replies import Reply
 from state import (
     LAST_RECENT_EXPENSES,
@@ -183,10 +184,7 @@ def build_budget_reply_after_spent(user_key, trip_name):
     A failed read here must not hide that the save succeeded.
     """
     try:
-        total, expenses = calculate_total_expenses(
-            user_key,
-            trip_name
-        )
+        total, expenses = reports.bucket_totals(user_key, trip_name)
 
         budget = get_budget(
             user_key,
@@ -211,7 +209,7 @@ def handle_single_spent(user_key, platform, text):
 
     trip_name = get_active_trip(user_key)
     expenses = list_expenses(user_key, trip_name)
-    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+    previous_total = reports.bucket_total(trip_name, expenses)
 
     # Imported here: commands.quick imports modules that import this one.
     from commands.quick import record
@@ -348,15 +346,27 @@ def handle_budget(user_key, text):
         )
 
         if current_budget is None:
+            if is_default_trip(trip_name):
+                return (
+                    f"{bucket_label(trip_name)}\n"
+                    "尚未設定每月預算。設定：BUDGET 20000（每月 1 號重新計算）"
+                )
+
             return (
                 f"{bucket_label(trip_name)}\n"
                 "尚未設定預算。設定：BUDGET 30000"
             )
 
-        total, expenses = calculate_total_expenses(
-            user_key,
-            trip_name
-        )
+        total, expenses = reports.bucket_totals(user_key, trip_name)
+
+        if is_default_trip(trip_name):
+            month = reports.now().month
+            reply = (
+                f"💰 {bucket_label(trip_name)}｜{month} 月預算\n"
+                f"{format_budget_block(current_budget, total)}"
+            )
+            line = pace.month_line(current_budget, expenses)
+            return reply + (f"\n\n{line}" if line else "")
 
         reply = (
             f"💰 {bucket_label(trip_name)}\n"
@@ -390,12 +400,29 @@ def handle_budget(user_key, text):
         return "❌ 預算未儲存：Google Sheets 沒有確認，請稍後再試。"
 
     if is_default_trip(trip_name):
-        return f"✅ 預算已設定：{bucket_label(trip_name)} NT${money(budget)}"
+        return monthly_budget_saved(user_key, trip_name, budget)
 
     if not days:
         return pace.ask_days(trip_name, budget)
 
     return pace.days_saved_reply(user_key, trip_name, budget, days)
+
+
+def monthly_budget_saved(user_key, trip_name, budget):
+    """日常: the budget is per month (4 Dec 2026)."""
+    from commands import pace
+
+    lines = [f"✅ 每月預算已設定：{bucket_label(trip_name)} NT${money(budget)}（每月 1 號重新計算）"]
+
+    try:
+        line = pace.month_line(budget, list_expenses(user_key, trip_name))
+    except SheetsUnavailable:
+        line = None
+
+    if line:
+        lines.append(line)
+
+    return "\n".join(lines)
 
 
 def handle_budget_with_days(user_key, budget, days):
@@ -414,7 +441,7 @@ def handle_budget_with_days(user_key, budget, days):
         if not set_budget(user_key, trip_name, budget):
             return "❌ 預算未儲存：Google Sheets 沒有確認，請稍後再試。"
 
-        return f"✅ 預算已設定：{bucket_label(trip_name)} NT${money(budget)}\n（日常模式不用天數）"
+        return monthly_budget_saved(user_key, trip_name, budget) + "\n（日常是每月預算，不用天數）"
 
     if not pace.valid_days(days):
         return f"天數要在 1 到 {pace.MAX_DAYS} 之間，例如：BUDGET 30000 5天"
@@ -535,7 +562,7 @@ def handle_recent(user_key, text):
         f"\n\n合計 NT${money(shown_total)}\n"
         "刪除第 2 筆：DELETEEXPENSE 2｜更多：RECENT 20"
         + (f"\n📄 = 有收據內容，看第 {with_details[0]} 筆：內容 {with_details[0]}" if with_details else ""),
-        [("📋 全部明細", "全部明細")]
+        [("📅 本月明細", "本月明細") if is_default_trip(trip_name) else ("📅 本趟明細", "本趟明細")]
     )
 
 
@@ -729,8 +756,8 @@ def handle_yesdelete_expense(user_key):
     )
 
     try:
-        total, expenses = calculate_total_expenses(user_key, deleted_trip)
-        reply += f"\n{bucket_label(deleted_trip)}｜累計 NT${money(total)}"
+        total, expenses = reports.bucket_totals(user_key, deleted_trip)
+        reply += f"\n{bucket_label(deleted_trip)}｜{reports.total_word(deleted_trip)} NT${money(total)}"
     except SheetsUnavailable:
         reply += TOTAL_UNAVAILABLE_NOTE
 

@@ -98,6 +98,46 @@ def money(value):
     return f"{int(round(value)):,}"
 
 
+# -------------------------
+# 日常 works by month (4 Dec 2026, owner: "u may do it all"): its running
+# total and budget cover the current month only, Taipei time. A trip
+# counts everything in it.
+# -------------------------
+
+def counted_rows(trip_name, expenses, today=None):
+    """The expenses that count for the running total and the budget."""
+    if not is_default_trip(trip_name):
+        return list(expenses)
+
+    today = today or now().date()
+    start = today.replace(day=1)
+    rows = []
+
+    for expense in expenses:
+        when = expense_time(expense)
+
+        if when and start <= when.date() <= today:
+            rows.append(expense)
+
+    return rows
+
+
+def bucket_total(trip_name, expenses, today=None):
+    return sum(to_number(e.get("converted_twd", 0)) for e in counted_rows(trip_name, expenses, today))
+
+
+def total_word(trip_name):
+    """累計 on a trip, 本月 in 日常."""
+    return "本月" if is_default_trip(trip_name) else "累計"
+
+
+def bucket_totals(user_key, trip_name):
+    """(total, all expenses) like sheets_api.calculate_total_expenses, but
+    日常 counts this month only."""
+    expenses = list_expenses(user_key, trip_name)
+    return bucket_total(trip_name, expenses), expenses
+
+
 def category_lines(rows, total):
     sums = {}
 
@@ -135,6 +175,24 @@ def bucket_name(trip_name):
 END_TRIP_BUTTON = ("🏁 結束旅程", "結束旅程")
 
 
+def report_list_button(period, today):
+    """The 明細 button for a report: the records of the same period."""
+    if period in ("today", "yesterday"):
+        day = today if period == "today" else today - dt.timedelta(days=1)
+        return ("📋 當天明細", f"明細 {day.month}/{day.day}")
+
+    if period == "month":
+        return ("📅 本月明細", "本月明細")
+
+    if period == "lastmonth":
+        return ("📅 上個月明細", "上個月明細")
+
+    if period == "trip":
+        return ("📅 本趟明細", "本趟明細")
+
+    return None
+
+
 def handle_report(user_key, period):
     trip_name = get_active_trip(user_key)
 
@@ -164,6 +222,12 @@ def handle_report(user_key, period):
 
     buttons = [b for b in NAV_BUTTONS if report_period(b[1]) != period]
 
+    # The records behind these totals (commands/lists.py), first.
+    list_button = report_list_button(period, today)
+
+    if list_button:
+        buttons = [list_button] + buttons
+
     # 本趟 on a real trip: end the trip with one tap (sends 結束旅程).
     if period == "trip" and not is_default_trip(trip_name):
         buttons = [END_TRIP_BUTTON] + buttons
@@ -173,11 +237,12 @@ def handle_report(user_key, period):
     # 今天 on a trip with budget and days: 「今天還能花」 (commands/pace.py).
     pace_line = None
 
-    if period == "today" and not is_default_trip(trip_name):
-        from commands.pace import trip_daily_line  # pace imports this module
+    # 日常: from the monthly budget (since 4 Dec 2026).
+    if period == "today":
+        from commands.pace import bucket_daily_line  # pace imports this module
 
         try:
-            pace_line = trip_daily_line(user_key, trip_name, expenses)
+            pace_line = bucket_daily_line(user_key, trip_name, expenses)
         except Exception as e:
             print("Daily budget line error:", type(e).__name__)
 
@@ -216,17 +281,19 @@ def handle_report(user_key, period):
     lines.append("最大筆：")
     lines.extend(top_items(rows))
 
-    if period == "trip":
+    # 本趟 on a trip, 本月 in 日常 (the monthly budget).
+    if period == "trip" or (period == "month" and is_default_trip(trip_name)):
         budget = get_budget(user_key, trip_name)
+        word = "本月預算" if period == "month" else "預算"
 
         if budget is not None:
             left = budget - total
             lines.append("")
 
             if left >= 0:
-                lines.append(f"✅ 預算 NT${money(budget)}，剩 NT${money(left)}")
+                lines.append(f"✅ {word} NT${money(budget)}，剩 NT${money(left)}")
             else:
-                lines.append(f"🚨 預算 NT${money(budget)}，超出 NT${money(-left)}")
+                lines.append(f"🚨 {word} NT${money(budget)}，超出 NT${money(-left)}")
 
     if pace_line:
         lines.append("")

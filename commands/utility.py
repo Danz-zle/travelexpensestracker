@@ -78,11 +78,14 @@ def handle_help():
         "今天 ・ 昨天 ・ 本週 ・ 本月 ・ 上個月\n"
         "本趟 → 整趟合計、每日平均、預算\n\n"
         "🧾 明細與刪除\n"
-        "EXPENSE → 目前旅程（或日常）的全部明細\n"
-        "RECENT → 最近 10 筆（RECENT 20 更多）\n"
-        "DELETEEXPENSE 2 → 刪除 RECENT 第 2 筆\n"
-        "BUDGET 30000 → 設定預算\n"
-        "BUDGET 30000 5天 → 旅程預算＋天數（📊 統計 顯示「今天還能花」）\n\n"
+        "明細 → 最近 10 筆（RECENT 20 更多）\n"
+        "本月明細 ・ 上個月明細 ・ 本趟明細 → 依日期分組的全部紀錄\n"
+        "12/1 → 那一天的紀錄\n"
+        "DELETEEXPENSE 2 → 刪除「明細」第 2 筆\n\n"
+        "💰 預算\n"
+        "日常：BUDGET 20000 → 每月預算（每月 1 號重新計算）\n"
+        "旅程：BUDGET 30000 5天 → 預算＋天數\n"
+        "📊 統計 的「今天」會顯示「今天還能花」\n\n"
         "🧳 旅程\n"
         "NEWTRIP 北海道 2027 → 建立或切換旅程\n"
         "結束旅程 → 旅程總結並回到日常（同 USEDEFAULT）\n"
@@ -120,10 +123,8 @@ def media_help():
 def handle_status(user_key):
     items = list_taiwan_prices_from_sheet()
     trip_name = get_active_trip(user_key)
-    total, expenses = calculate_total_expenses(
-        user_key,
-        trip_name
-    )
+    from commands.reports import bucket_totals  # reports is light; avoids a start-up cycle
+    total, expenses = bucket_totals(user_key, trip_name)
     budget = get_budget(
         user_key,
         trip_name

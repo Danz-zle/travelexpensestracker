@@ -28,7 +28,7 @@ from currency_utils import (
 )
 from categories import CATEGORIES, guess_category, label as category_label
 from formatters import is_default_trip
-from commands.reports import expense_time
+from commands.reports import bucket_total, expense_time, total_word
 from commands.trips import NOT_SWITCHED, end_trip
 from replies import Reply, as_reply
 from sheets_api import (
@@ -253,7 +253,7 @@ def record(user_key, platform, trip_name, item, amount, currency, previous_total
         lines.append("📄 收據內容沒有保存（Google Sheets 尚未更新），金額已記錄。")
 
     total = previous_total + twd
-    summary = f"{trip_line(trip_name)}｜累計 NT${money(total)}"
+    summary = f"{trip_line(trip_name)}｜{total_word(trip_name)} NT${money(total)}"
 
     try:
         budget = get_budget(user_key, trip_name)
@@ -368,7 +368,7 @@ def handle_many_lines(user_key, platform, lines, currency_choice=None):
             [(code, f"CUR {code}") for code in CURRENCY_BUTTONS]
         )
 
-    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+    previous_total = bucket_total(trip_name, expenses)
     saved_lines, buttons, added = [], [], 0
 
     # One Google Sheets write after another (never in parallel).
@@ -397,7 +397,7 @@ def handle_many_lines(user_key, platform, lines, currency_choice=None):
         return "❌ 沒有記錄任何花費：\n" + "\n".join(f"・{line}" for line in bad)
 
     total = previous_total + added
-    summary = f"{trip_line(trip_name)}｜累計 NT${money(total)}"
+    summary = f"{trip_line(trip_name)}｜{total_word(trip_name)} NT${money(total)}"
 
     try:
         budget = get_budget(user_key, trip_name)
@@ -494,7 +494,7 @@ def handle_quick_record(user_key, platform, text):
 
 def record_in_bucket(user_key, platform, trip_name, expenses, item, amount, currency):
     """Records into trip_name; asks for a currency on a new trip."""
-    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+    previous_total = bucket_total(trip_name, expenses)
 
     if currency is None:
         currency = trip_currency(expenses, trip_name)
@@ -667,7 +667,7 @@ def handle_currency_choice(user_key, platform, text):
         return handle_many_lines(user_key, platform, pending["lines"], currency_choice=code)
 
     expenses = list_expenses(user_key, trip_name)
-    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+    previous_total = bucket_total(trip_name, expenses)
 
     return record(
         user_key, platform, trip_name,
@@ -829,7 +829,7 @@ def handle_buy(user_key, platform, text):
 
     trip_name = get_active_trip(user_key)
     expenses = list_expenses(user_key, trip_name)
-    previous_total = sum(to_number(e.get("converted_twd", 0)) for e in expenses)
+    previous_total = bucket_total(trip_name, expenses)
 
     return record(user_key, platform, trip_name, item, amount, code, previous_total,
                   allow_compare=False)
