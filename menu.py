@@ -129,13 +129,14 @@ def telegram_keyboard():
 # The bot's profile texts on Telegram (4 Dec 2026, owner: "ok follow your
 # lead"). About: on the bot's profile, max 120 characters. Description:
 # in an empty chat before the user presses Start, max 512.
-TELEGRAM_ABOUT = "出國記帳・比價・換算小幫手：打「拉麵 1200」就記帳，拍收據自動翻成中文，任何幣別都能換算。"
+TELEGRAM_ABOUT = "日常＋出國記帳・比價・換算小幫手：打「拉麵 1200」就記帳，拍收據自動翻成中文，任何幣別都能換算。"
 TELEGRAM_DESCRIPTION = (
     "✈️ 旅遊記帳小幫手\n"
     "・記帳：打「拉麵 1200」，自動用當地幣別；也能拍收據或講語音\n"
     "・比價：海外價 vs 台灣價，含刷卡手續費和退稅\n"
     "・換算：SGD 500 HKD，任何幣別互換\n"
-    "・統計：今天花多少、今天還能花多少、每日明細\n\n"
+    "・統計：今天花多少、今天還能花多少、每日明細\n"
+    "・日常：平常在台灣也能記帳，每月預算、今天還能花\n\n"
     "按「開始」，再點選單的「說明」。\n"
     "測試版：資料存在開發者的 Google 試算表，請勿記敏感資料。"
 )
