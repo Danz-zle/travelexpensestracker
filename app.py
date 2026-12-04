@@ -23,7 +23,7 @@ from commands.pace import handle_days, is_days_command
 from commands.shopping import *
 from commands.trips import *
 from commands.expenses import *
-from commands.reports import handle_report, report_period
+from commands.reports import for_line, handle_report, report_period
 from commands.lists import handle_list, is_list_request
 from commands.quick import (
     compare_argument,
@@ -216,7 +216,8 @@ def handle_text_message(user_key, platform, text):
     try:
         USAGE["platform"] = platform or ""
         reply = route_text_message(user_key, platform, text)
-        return track_product_tap(user_key, platform, text, reply)
+        reply = track_product_tap(user_key, platform, text, reply)
+        return for_line(reply) if platform == "LINE" else reply
     except SheetsUnavailable as e:
         print("Sheets unavailable during:", e)
         return SHEETS_UNAVAILABLE_REPLY

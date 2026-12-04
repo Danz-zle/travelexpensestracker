@@ -175,6 +175,20 @@ def bucket_name(trip_name):
 END_TRIP_BUTTON = ("🏁 結束旅程", "結束旅程")
 
 
+# The hint at the end of the 今天 report. On LINE it also names the
+# 📆 選日期 button (app.py swaps it in; Telegram has no such button).
+DAY_HINT = "📆 查某一天：輸入日期，例如 "
+DAY_HINT_LINE = "📆 查某一天：按下方「📆 選日期」，或輸入日期，例如 "
+
+
+def for_line(reply):
+    """LINE wording of the day hint."""
+    if isinstance(reply, Reply) and DAY_HINT in reply.text:
+        reply.text = reply.text.replace(DAY_HINT, DAY_HINT_LINE)
+
+    return reply
+
+
 def report_list_button(period, today):
     """The 明細 button for a report: the records of the same period."""
     if period in ("today", "yesterday"):
@@ -221,16 +235,14 @@ def handle_report(user_key, period):
                 rows.append(expense)
 
     # All five periods, always in the same order; the one shown is ✓ marked
-    # (owner 4 Dec: 今天 seemed missing when it was hidden). 📆 選日期 last
-    # (LINE only).
+    # (owner 4 Dec: 今天 seemed missing when it was hidden).
     buttons = [(f"✓ {label}" if report_period(word) == period else label, word) for label, word in NAV_BUTTONS]
-    buttons.append(DATE_PICKER_BUTTON)
 
-    # The records behind these totals (commands/lists.py), first.
+    # The records behind these totals (commands/lists.py) first, then
+    # 📆 選日期 (LINE only): at the end of the row it was off-screen
+    # (owner, 4 Dec 13:02).
     list_button = report_list_button(period, today)
-
-    if list_button:
-        buttons = [list_button] + buttons
+    buttons = ([list_button] if list_button else []) + [DATE_PICKER_BUTTON] + buttons
 
     # 本趟 on a real trip: end the trip with one tap (sends 結束旅程).
     if period == "trip" and not is_default_trip(trip_name):
@@ -252,7 +264,7 @@ def handle_report(user_key, period):
 
     # 📊 統計 opens 今天: tell people a single day can be looked up.
     yesterday = today - dt.timedelta(days=1)
-    hint = f"📆 查某一天：輸入日期，例如 {yesterday.month}/{yesterday.day}" if period == "today" else ""
+    hint = f"{DAY_HINT}{yesterday.month}/{yesterday.day}" if period == "today" else ""
 
     if not rows:
         text = f"{header}\n\n這段期間還沒有花費紀錄。"
