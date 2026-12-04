@@ -30,3 +30,8 @@ PENDING_PRODUCTS = {}
 # The numbered list the user saw last (EXPENSE or 明細): {"time", "trip",
 # "items": {number: expense}}. 「內容 N」 uses these numbers for 30 minutes.
 LAST_SHOWN_LIST = {}
+
+# A photo whose currency could not be told (4 Dec 2026): {"time", "data"
+# (what was read), "options" (codes offered)}. The next 「PHOTO CUR GBP」
+# button or a typed code / Chinese name picks it, for 30 minutes.
+PENDING_PHOTO = {}

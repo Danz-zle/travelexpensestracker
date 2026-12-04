@@ -154,7 +154,10 @@ Rules:
 - "currency" from symbols or language: ¥ / 円 -> JPY, ₩ / 원 -> KRW,
   ฿ / บาท -> THB, NT$ or a Taiwanese receipt -> TWD, HK$ -> HKD,
   S$ -> SGD, RM -> MYR, ₫ -> VND, ₱ -> PHP, € -> EUR, US$ -> USD,
-  Chinese mainland 元 / ¥ with simplified Chinese -> CNY.
+  £ -> GBP, A$ -> AUD, C$ -> CAD, NZ$ -> NZD, CHF -> CHF, ₹ -> INR,
+  Chinese mainland 元 / ¥ with simplified Chinese -> CNY. Any other
+  country: its ISO 4217 code. With no symbol, the shop's country may
+  tell (a UK shop such as Tesco or Boots -> GBP).
   A plain "$" with no country (no NT$, HK$, US$, S$ …) -> null: the bot
   then uses the currency of the current trip.
   null if you cannot tell.

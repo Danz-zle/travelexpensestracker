@@ -17,6 +17,7 @@ import re
 import time
 
 from config import SUPPORTED_CURRENCIES
+from currency_names import find_extra_currency, is_known_currency
 from currency_utils import (
     convert_to_twd,
     detect_currency,
@@ -109,7 +110,7 @@ def parse_quick(text):
     problem is None, "no_amount", "no_item" or "negative".
     """
     currency = detect_currency(text)
-    cleaned = remove_currency_words(text) if currency else text
+    cleaned = remove_currency_words(text, currency) if currency else text
 
     for word in GENERIC_MONEY_WORDS:
         cleaned = cleaned.replace(word, " ")
@@ -162,7 +163,7 @@ def trip_currency(expenses, trip_name):
     for expense in reversed(expenses):
         code = str(expense.get("currency", "")).upper()
 
-        if code and code != "TWD" and code in SUPPORTED_CURRENCIES:
+        if code and code != "TWD" and is_known_currency(code):
             return code
 
         has_twd = has_twd or code == "TWD"
@@ -636,11 +637,15 @@ def is_currency_choice(user_key, text):
     if re.fullmatch(r"CUR [A-Z]{3}", stripped):
         return True
 
-    return user_key in PENDING_QUICK_RECORD and stripped in SUPPORTED_CURRENCIES
+    return user_key in PENDING_QUICK_RECORD and (is_known_currency(stripped) or find_extra_currency(text.strip()) is not None)
 
 
 def handle_currency_choice(user_key, platform, text):
     code = text.strip().upper().replace("CUR ", "")
+
+    if not is_known_currency(code):
+        # 「英鎊」 typed as the answer.
+        code = find_extra_currency(text.strip()) or code
 
     pending = PENDING_QUICK_RECORD.pop(user_key, None)
 
@@ -650,7 +655,7 @@ def handle_currency_choice(user_key, platform, text):
             "請重新輸入要記的花費，例如：拉麵 1200"
         )
 
-    if code not in SUPPORTED_CURRENCIES:
+    if not is_known_currency(code):
         return "不支援這個幣別，請重新輸入，例如：拉麵 JPY 1200"
 
     trip_name = get_active_trip(user_key)
@@ -819,7 +824,7 @@ def handle_buy(user_key, platform, text):
     amount = float(match.group(2))
     item = normalize_spaces(match.group(3))
 
-    if code not in SUPPORTED_CURRENCIES or amount <= 0 or not item:
+    if not is_known_currency(code) or amount <= 0 or not item:
         return "❌ 無法記錄這筆，請直接輸入，例如：拉麵 1200"
 
     trip_name = get_active_trip(user_key)

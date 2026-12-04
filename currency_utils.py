@@ -1,6 +1,7 @@
 import re
 
 from config import SUPPORTED_CURRENCIES
+from currency_names import find_extra_currency, is_known_currency, remove_extra_currency
 from exchange import convert_currency
 
 
@@ -32,7 +33,9 @@ def detect_currency(text):
                 })
 
     if not matches:
-        return None
+        # Any other currency: a capital ISO code (GBP) or a Chinese name
+        # / symbol (英鎊, 澳幣, £), since 4 Dec 2026.
+        return find_extra_currency(text)
 
     best_match = sorted(
         matches,
@@ -43,8 +46,10 @@ def detect_currency(text):
     return best_match["currency"]
 
 
-def remove_currency_words(text):
-    cleaned = text
+def remove_currency_words(text, code=None):
+    """Removes the common currencies' words, plus the capital code and
+    Chinese names of `code` (the currency that was detected)."""
+    cleaned = remove_extra_currency(text, code) if code else text
     all_keywords = []
 
     for keywords in SUPPORTED_CURRENCIES.values():
@@ -137,7 +142,7 @@ def parse_message(text):
     if currency is None:
         return None, None, None
 
-    cleaned = remove_currency_words(text)
+    cleaned = remove_currency_words(text, currency)
 
     price, item_text = extract_last_number(cleaned)
 
@@ -157,7 +162,7 @@ def parse_rate_command(text):
 
     target = parts[1].upper()
 
-    if target in SUPPORTED_CURRENCIES:
+    if is_known_currency(target):
         return target
 
     return None

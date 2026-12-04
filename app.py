@@ -46,6 +46,8 @@ from commands.media import (
     handle_other_prices,
     handle_photo,
     handle_photo_cancel,
+    handle_photo_currency,
+    is_photo_currency,
     handle_voice,
     is_other_prices,
     is_photo_cancel,
@@ -211,6 +213,7 @@ def handle_text_message(user_key, platform, text):
     could record the same expense twice.
     """
     try:
+        USAGE["platform"] = platform or ""
         reply = route_text_message(user_key, platform, text)
         return track_product_tap(user_key, platform, text, reply)
     except SheetsUnavailable as e:
@@ -235,6 +238,8 @@ def handle_media_message(user_key, platform, chat_id, kind, fetch, seconds=None)
             return handle_voice(user_key, platform, b"", None, seconds, handle_text_message)
 
         show_working(platform, chat_id)
+        USAGE["platform"] = platform or ""
+        log_usage("照片" if kind == "photo" else "語音")
 
         if kind == "photo":
             fetches = fetch if isinstance(fetch, list) else [fetch]
@@ -299,11 +304,93 @@ def line_media(message):
     return None
 
 
+# -------------------------
+# Usage counter (4 Dec 2026): one log line per handled message with the
+# command's name only ("Used: 明細 LINE"), never amounts or item names.
+# Counted from the Render log to decide the next menu.
+# -------------------------
+
+USAGE_LABELS = {
+    "handle_photo_cancel": "照片取消",
+    "handle_photo_currency": "照片選幣別",
+    "handle_other_prices": "其他價格",
+    "handle_cancel": "CANCEL",
+    "handle_yesdelete_expense": "YESDELETE",
+    "handle_confirm_delete_trip": "CONFIRMDELETE",
+    "handle_start": "START",
+    "handle_help": "說明",
+    "handle_status": "STATUS",
+    "handle_days": "天數",
+    "handle_rate_table": "換算表",
+    "handle_rate": "RATE",
+    "handle_listprice": "LISTPRICE",
+    "handle_newtrip": "NEWTRIP",
+    "handle_usedefault": "結束旅程",
+    "handle_mytrips": "旅程",
+    "handle_deletetrip": "DELETETRIP",
+    "handle_spent": "SPENT",
+    "handle_expense": "全部明細",
+    "handle_budget": "預算",
+    "handle_recent": "明細",
+    "handle_deleteexpense": "DELETEEXPENSE",
+    "handle_resettrip": "RESETTRIP",
+    "handle_addprice": "ADDPRICE",
+    "handle_updateprice": "UPDATEPRICE",
+    "handle_deleteprice": "DELETEPRICE",
+    "handle_twprice": "台灣價",
+    "handle_receipt_details": "內容",
+    "handle_undo": "取消這筆",
+    "handle_record_button": "分類/改成比價",
+    "handle_buy": "買了",
+    "handle_trip_choice": "還在旅程?",
+    "handle_home_button": "移到日常",
+    "handle_currency_choice": "選幣別",
+    "handle_conversion": "換算",
+    "handle_compare": "比價",
+    "handle_quick_record": "記帳",
+}
+
+USAGE = {"platform": ""}
+
+
+def log_usage(label):
+    print(f"Used: {label} {USAGE['platform']}".rstrip())
+
+
+def counted(label, handler):
+    def wrapper(*args, **kwargs):
+        try:
+            log_usage(label)
+        except Exception:
+            pass
+
+        return handler(*args, **kwargs)
+
+    wrapper.__name__ = getattr(handler, "__name__", label)
+    return wrapper
+
+
+def counted_report(user_key, period):
+    log_usage(f"統計:{period}")
+    return _handle_report(user_key, period)
+
+
+_handle_report = handle_report
+handle_report = counted_report
+
+for _name, _label in USAGE_LABELS.items():
+    if _name in globals():
+        globals()[_name] = counted(_label, globals()[_name])
+
+
 def route_text_message(user_key, platform, text):
     text = normalize_command_text(menu.menu_word(text or ""))
 
     if is_photo_cancel(text):
         return handle_photo_cancel(user_key)
+    # 「PHOTO CUR GBP」 or 「GBP」「英鎊」 typed while a photo waits for its currency.
+    if is_photo_currency(user_key, text):
+        return handle_photo_currency(user_key, text)
     if is_other_prices(text):
         return handle_other_prices(user_key)
     if is_cancel_command(text):

@@ -22,47 +22,11 @@ from exchange import get_rates
 from replies import Reply
 from sheets_api import get_active_trip, list_expenses
 
-# Chinese names people type that are not in config.SUPPORTED_CURRENCIES
-# (that list also drives expense recording, so it is left alone).
-EXTRA_NAMES = {
-    "臺幣": "TWD", "新臺幣": "TWD",
-    "日元": "JPY", "日圓": "JPY", "日円": "JPY",
-    "美元": "USD", "美金": "USD",
-    "歐元": "EUR", "欧元": "EUR",
-    "韓幣": "KRW", "韩币": "KRW", "韓圜": "KRW", "韩元": "KRW",
-    "港元": "HKD", "港币": "HKD",
-    "新加坡幣": "SGD", "新加坡币": "SGD", "新元": "SGD", "星幣": "SGD", "新币": "SGD",
-    "令吉": "MYR", "马币": "MYR",
-    "泰幣": "THB", "泰铢": "THB", "泰币": "THB",
-    "越南盾": "VND",
-    "菲律賓披索": "PHP", "菲幣": "PHP",
-    "人民币": "CNY",
-    "英鎊": "GBP", "英镑": "GBP",
-    "澳幣": "AUD", "澳元": "AUD", "澳币": "AUD",
-    "加幣": "CAD", "加拿大幣": "CAD", "加元": "CAD", "加币": "CAD",
-    "紐幣": "NZD", "紐西蘭幣": "NZD", "纽币": "NZD",
-    "瑞士法郎": "CHF", "瑞郎": "CHF",
-    "印尼盾": "IDR", "印尼幣": "IDR",
-    "印度盧比": "INR", "盧比": "INR",
-    "澳門幣": "MOP", "葡幣": "MOP", "澳门币": "MOP",
-    "迪拉姆": "AED",
-    "土耳其里拉": "TRY",
-}
-
-# ISO codes accepted when typed in capitals (「GBP 100 AUD」). In small
-# letters only the common ones count, so 「pen 500 JPY」 or 「cup 300」 are
-# never taken for the Peruvian sol or the Cuban peso.
-ISO_CODES = set("""
-AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB
-BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP
-DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF
-IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KRW KWD KYD KZT LAK LBP
-LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD
-NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR
-SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SYP SZL THB TJS TMT TND TOP TRY
-TTD TVD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR
-ZMW ZWL
-""".split())
+# Chinese names, symbols and ISO codes are shared with recording
+# (currency_names.py). ISO codes count when typed in capitals
+# (「GBP 100 AUD」); in small letters only the common ones, so 「pen 500 JPY」
+# or 「cup 300」 are never taken for the Peruvian sol or the Cuban peso.
+from currency_names import EXTRA_NAMES, ISO_CODES  # noqa: E402
 
 COMMON_CODES = set(SUPPORTED_CURRENCIES) | {
     "GBP", "AUD", "CAD", "NZD", "CHF", "IDR", "INR", "MOP", "AED", "TRY",

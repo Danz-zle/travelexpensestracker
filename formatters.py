@@ -180,4 +180,4 @@ def format_missing_price_message(item_name, price, currency, converted_twd, cost
 
 
 def supported_currency_text():
-    return " ".join(SUPPORTED_CURRENCIES.keys())
+    return " ".join(SUPPORTED_CURRENCIES.keys()) + "，其他幣別打三碼代碼（GBP、AUD …）或中文（英鎊、澳幣）"

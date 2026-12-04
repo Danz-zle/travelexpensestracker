@@ -25,11 +25,12 @@ from ai_reader import (
     translate_names,
 )
 from config import SUPPORTED_CURRENCIES
+from currency_names import find_extra_currency, is_known_currency
 from commands.quick import ask_end_trip, trip_currency
 from formatters import is_default_trip
 from replies import Reply, as_reply
 from currency_utils import taiwan_price_only
-from state import PENDING_PRODUCTS, PENDING_RECEIPT_DETAILS
+from state import PENDING_PHOTO, PENDING_PRODUCTS, PENDING_RECEIPT_DETAILS
 from sheets_api import get_active_trip, list_expenses, list_taiwan_prices_from_sheet
 
 # Voice hints: the user's own item names and the saved Taiwan-price items,
@@ -77,6 +78,7 @@ def handle_photo_cancel(user_key=None):
     if user_key:
         PENDING_RECEIPT_DETAILS.pop(user_key, None)
         PENDING_PRODUCTS.pop(user_key, None)
+        PENDING_PHOTO.pop(user_key, None)
 
     return "👌 好的，沒有記錄。"
 
@@ -175,7 +177,7 @@ def amount_text(amount):
 
 def clean_currency(value):
     code = str(value or "").strip().upper()
-    return code if code in SUPPORTED_CURRENCIES else None
+    return code if is_known_currency(code) else None
 
 
 def clean_item(value):
@@ -214,6 +216,9 @@ CLEAR_SYMBOLS = [
     ("฿", "THB"), ("บาท", "THB"), ("THB", "THB"), ("€", "EUR"), ("EUR", "EUR"),
     ("₫", "VND"), ("VND", "VND"), ("₱", "PHP"), ("PHP", "PHP"),
     ("RMB", "CNY"), ("CNY", "CNY"), ("人民幣", "CNY"),
+    ("£", "GBP"), ("GBP", "GBP"), ("CA$", "CAD"), ("C$", "CAD"), ("CAD", "CAD"),
+    ("NZ$", "NZD"), ("NZD", "NZD"), ("AU$", "AUD"), ("A$", "AUD"), ("AUD", "AUD"),
+    ("CHF", "CHF"), ("₹", "INR"), ("INR", "INR"), ("₺", "TRY"),
 ]
 
 
@@ -225,7 +230,7 @@ def symbol_currency(symbol, guess):
         return None
 
     for sign, code in CLEAR_SYMBOLS:
-        if sign.upper() in text and code in SUPPORTED_CURRENCIES:
+        if sign.upper() in text and is_known_currency(code):
             return code
 
     if "¥" in text or "￥" in text:
@@ -234,35 +239,183 @@ def symbol_currency(symbol, guess):
     return None
 
 
+PHOTO_CURRENCY_MINUTES = 30
+PHOTO_CURRENCY_PREFIX = "PHOTO CUR "
+COMMON_PHOTO_CURRENCIES = ["TWD", "JPY", "KRW", "USD", "EUR", "GBP", "HKD", "THB", "SGD", "MYR", "AUD", "CNY"]
+MAX_CURRENCY_BUTTONS = 8
+
+
 def photo_currency(user_key, result):
     """
-    (currency or None, note) for a photo:
-    1. a clear symbol on the photo (NT$, HK$, ¥, ₩ …);
-    2. otherwise, on a trip, the trip's currency (a "$" tag in Hong Kong);
-    3. otherwise the AI's guess, marked as a guess;
-    4. otherwise None (the usual rules apply when recording).
+    (currency, note, options) for a photo. options is empty when the
+    currency is settled; otherwise the bot asks (4 Dec 2026, owner: a
+    Tesco receipt was going to be saved in the trip's currency):
+    1. a clear symbol on the photo (NT$, HK$, ¥, £ …): use it;
+    2. otherwise the usual currency here (the trip's, or TWD in 日常)
+       when the AI's guess agrees, or on a trip when it has none or says
+       TWD (a "$" tag in Hong Kong); a plain "$" / 元 counts the same;
+    3. otherwise ask, offering the AI's guess first, then the usual one.
     """
     guess = clean_currency(result.get("currency"))
     clear = symbol_currency(result.get("currency_symbol"), guess)
 
     if clear:
-        return clear, ""
+        return clear, "", []
 
     try:
         trip_name = get_active_trip(user_key)
         on_trip = not is_default_trip(trip_name)
-        code = trip_currency(list_expenses(user_key, trip_name), trip_name) if on_trip else None
+        code = trip_currency(list_expenses(user_key, trip_name), trip_name) if on_trip else "TWD"
     except Exception as e:
         print("Photo currency: trip not read:", type(e).__name__)
-        code = None
+        on_trip, code = False, None
 
-    if code:
-        return code, f"\n（標籤沒寫清楚幣別，用本趟幣別 {code}）"
+    # A plain "$" or 元 says nothing about the country, and the AI then
+    # often guesses TWD: on a trip that means the trip's currency.
+    symbol = str(result.get("currency_symbol") or "").strip()
+    vague_symbol = symbol in ("$", "元", "圓")
+    usual = (
+        guess == code
+        or (on_trip and guess in (None, "TWD"))
+        or (vague_symbol and guess in (None, "TWD"))
+    )
 
-    if guess:
-        return guess, f"\n（標籤沒寫清楚幣別，判斷為 {guess}；不對請取消）"
+    if code and usual:
+        if on_trip:
+            return code, f"\n（標籤沒寫清楚幣別，用本趟幣別 {code}）", []
 
-    return None, "\n（看不出幣別，記帳時會用目前的幣別）"
+        return code, "", []
+
+    options = [c for c in [guess, code] + COMMON_PHOTO_CURRENCIES if c]
+    options = list(dict.fromkeys(options))[:MAX_CURRENCY_BUTTONS]
+
+    return None, "", options
+
+
+def ask_photo_currency(user_key, data, options):
+    """Keep what was read and ask which currency it is."""
+    PENDING_PHOTO[user_key] = {"time": time.time(), "data": data, "options": options}
+    PENDING_RECEIPT_DETAILS.pop(user_key, None)
+    PENDING_PRODUCTS.pop(user_key, None)
+
+    amount = data["amount"]
+
+    if data["products"]:
+        what = f"🏷️ 讀到 {len(data['products'])} 個價格"
+    elif data["kind"] == "receipt":
+        count = f"（{len(data['items'])} 項）" if data["items"] else ""
+        what = f"🧾 讀到收據：{data['item']}  {money_plain(amount)}{count}"
+    else:
+        what = f"🏷️ 讀到價格：{data['item']}  {money_plain(amount)}"
+
+    return Reply(
+        f"{what}\n\n❓ 看不出是哪種幣別，請選一個（選了才會顯示記帳按鈕）。\n"
+        "其他幣別：直接輸入代碼，例如 AUD 或 英鎊",
+        [(f"💱 {c}", PHOTO_CURRENCY_PREFIX + c) for c in options] + [("取消", PHOTO_CANCEL)],
+    )
+
+
+def pending_photo(user_key):
+    pending = PENDING_PHOTO.get(user_key)
+
+    if pending and time.time() - pending["time"] > PHOTO_CURRENCY_MINUTES * 60:
+        PENDING_PHOTO.pop(user_key, None)
+        return None
+
+    return pending
+
+
+def photo_currency_choice(user_key, text):
+    """The currency picked for a waiting photo, or None. 「PHOTO CUR GBP」
+    (button) always counts; a bare code or name 「GBP」「英鎊」 only while
+    a photo is waiting."""
+    stripped = (text or "").strip()
+
+    if stripped.upper().startswith(PHOTO_CURRENCY_PREFIX):
+        return stripped[len(PHOTO_CURRENCY_PREFIX):].strip().upper() or None
+
+    if user_key not in PENDING_PHOTO:
+        return None
+
+    if re.fullmatch(r"[A-Za-z]{3}", stripped) and is_known_currency(stripped):
+        return stripped.upper()
+
+    if len(stripped) <= 8 and not re.search(r"\d", stripped):
+        from currency_utils import detect_currency  # avoid an import cycle at start-up
+        return detect_currency(stripped)
+
+    return None
+
+
+def is_photo_currency(user_key, text):
+    return photo_currency_choice(user_key, text) is not None
+
+
+def handle_photo_currency(user_key, text):
+    code = photo_currency_choice(user_key, text)
+    pending = pending_photo(user_key)
+
+    if not pending:
+        return (
+            "📷 這張照片的選項已過期（超過 30 分鐘，或伺服器休息過）。\n"
+            "請再傳一次照片，或直接打字：Tesco GBP 55.30"
+        )
+
+    if not is_known_currency(code):
+        return "不認得這個幣別，請輸入三碼代碼，例如 GBP、AUD。"
+
+    PENDING_PHOTO.pop(user_key, None)
+    return photo_reply(user_key, pending["data"], code, f"\n（幣別：你選的 {code}）")
+
+
+def drop_repeated_block(items, total):
+    """
+    Gemini sometimes reads part of a receipt twice (owner's Tesco receipt,
+    4 Dec 2026: lines 1-10 = 55.30 = 合計, then lines 11-17 again). Remove
+    ONE block of 2+ lines only when every line in it already appears
+    earlier AND the remaining lines then add up to the total exactly (to
+    the cent). Real repeats (two packs bought, each scanned) are kept,
+    because removing them would no longer match the total.
+    Returns (items, removed_count).
+    """
+    def cents(value):
+        return int(round(float(value) * 100))
+
+    excess = sum(cents(a) for _, _, a, _ in items) - cents(total)
+
+    if excess <= 0 or len(items) < 3:
+        return items, 0
+
+    best = None
+
+    for start in range(1, len(items)):
+        seen = {}
+
+        for line in items[:start]:
+            seen[line] = seen.get(line, 0) + 1
+
+        used = {}
+        block_sum = 0
+
+        for end in range(start, len(items)):
+            line = items[end]
+            used[line] = used.get(line, 0) + 1
+
+            if used[line] > seen.get(line, 0):
+                break
+
+            block_sum += cents(line[2])
+            length = end - start + 1
+
+            if length >= 2 and block_sum == excess and (best is None or length >= best[1] - best[0]):
+                best = (start, end + 1)
+
+    if not best:
+        return items, 0
+
+    start, end = best
+    return items[:start] + items[end:], end - start
+
 
 MAX_RECEIPT_ITEMS = 80
 DISCOUNT_NAME = "折扣"
@@ -686,41 +839,69 @@ def handle_photo(user_key, images):
     amount = clean_amount(result.get("amount"))
     items = receipt_items(result) if kind != "price_tag" else []
     total_missing = False
+    repeated = 0
 
     products = price_products(result) if kind == "price_tag" else []
     item, items, products = translate_leftovers(
         item, items, products, item_what=result.get("what") if kind == "price_tag" else ""
     )
 
+    if items and amount:
+        items, repeated = drop_repeated_block(items, amount)
+
     # Structure only, never what was read (for checking misreads in the log).
     print(f"Photo read: photos={len(images)} type={kind or '-'} amount={'yes' if amount else 'no'} "
-          f"items={len(items)} products={len(products)}")
+          f"items={len(items)} products={len(products)} repeated={repeated}")
 
-    if len(products) >= 2:
+    if len(products) < 2:
+        products = []
+
+        # A long receipt photographed without its bottom: no 合計, but the
+        # lines can be read. Use their sum and say so clearly.
+        if not amount and items:
+            listed = sum(a for _, _, a, _ in items)
+
+            if listed > 0:
+                kind, amount, total_missing = "receipt", clean_amount(listed), True
+
+        if kind not in ("receipt", "price_tag") or not amount:
+            return (
+                "📷 這張照片沒看到價格或合計。\n"
+                "收據請把最下面的「合計」一起拍進來（長收據可分 2-5 張，一次選好一起傳）；"
+                "價格標籤請拍清楚數字。\n"
+                "也可以直接打字：拉麵 1200"
+            )
+
+        if not item:
+            item = "收據" if kind == "receipt" else "商品"
+
+    data = {
+        "kind": kind,
+        "item": item,
+        "amount": amount,
+        "items": items,
+        "products": products,
+        "total_missing": total_missing,
+        "repeated": repeated,
+        "what": re.sub(r"\s+", " ", str(result.get("what") or "")).strip()[:40],
+    }
+
+    PENDING_PHOTO.pop(user_key, None)
+    currency, currency_note, options = photo_currency(user_key, result)
+
+    if options:
+        return ask_photo_currency(user_key, data, options)
+
+    return photo_reply(user_key, data, currency, currency_note)
+
+
+def photo_reply(user_key, data, currency, currency_note):
+    """The draft with ✅ 記帳 / 🔍 比價 buttons, once the currency is known."""
+    kind, item, amount, items = data["kind"], data["item"], data["amount"], data["items"]
+
+    if data["products"]:
         PENDING_RECEIPT_DETAILS.pop(user_key, None)
-        currency, currency_note = photo_currency(user_key, result)
-        return several_products_reply(products, currency, currency_note.strip(), user_key)
-
-    # A long receipt photographed without its bottom: no 合計, but the
-    # lines can be read. Use their sum and say so clearly.
-    if not amount and items:
-        listed = sum(a for _, _, a, _ in items)
-
-        if listed > 0:
-            kind, amount, total_missing = "receipt", clean_amount(listed), True
-
-    if kind not in ("receipt", "price_tag") or not amount:
-        return (
-            "📷 這張照片沒看到價格或合計。\n"
-            "收據請把最下面的「合計」一起拍進來（長收據可分 2-5 張，一次選好一起傳）；"
-            "價格標籤請拍清楚數字。\n"
-            "也可以直接打字：拉麵 1200"
-        )
-
-    if not item:
-        item = "收據" if kind == "receipt" else "商品"
-
-    currency, currency_note = photo_currency(user_key, result)
+        return several_products_reply(data["products"], currency, currency_note.strip(), user_key)
 
     shown = f"{amount:,.0f}" if amount == int(amount) else f"{amount:,.2f}"
     money = f"{currency} {shown}" if currency else shown
@@ -743,13 +924,15 @@ def handle_photo(user_key, images):
 
             # Say so when the lines do not add up to the total (tax added
             # at the end, a line not read …); the total paid is what counts.
-            if total_missing:
+            if data["total_missing"]:
                 item_block += (
                     "\n⚠️ 照片沒拍到「合計」，金額暫用品項加總，可能不完整。\n"
                     "長收據可以分 2-5 張拍，一次選好一起傳；或按 ✅ 後再用打字修正。"
                 )
             elif abs(listed - amount) > max(1, amount * 0.01):
                 item_block += f"\n（品項合計 {money_plain(listed)}，與總額不同；記帳用總額）"
+            elif data.get("repeated"):
+                item_block += f"\n（重複讀到的 {data['repeated']} 行已略過，品項合計＝總額）"
 
             PENDING_RECEIPT_DETAILS[user_key] = {
                 "item": record_item,
@@ -770,7 +953,7 @@ def handle_photo(user_key, images):
         )
         buttons = [record_button, compare_button, cancel_button]
     else:
-        what = re.sub(r"\s+", " ", str(result.get("what") or "")).strip()[:40]
+        what = data["what"]
         what_line = f"\n💡 這是什麼：{what}" if what else ""
         text = (
             f"🏷️ 讀到價格：\n{item}  {money}{currency_note}{what_line}\n\n"
