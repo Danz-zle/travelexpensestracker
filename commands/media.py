@@ -550,17 +550,36 @@ def _track_product_tap(user_key, platform, text, reply):
 
     # 🛒 買了 from a 比價 reply: "BUY <CUR> <amount> <item>".
     parts = text.split(" ", 3)
+    currency = (pending["currency"] or "").upper()
 
     if len(parts) == 4 and parts[0].upper() == "BUY":
         amount = clean_amount(parts[2])
         same = [
             e for e in products_left(pending)
-            if e["amount"] == amount and (pending["currency"] or "").upper() == parts[1].upper()
+            if e["amount"] == amount and currency == parts[1].upper()
         ]
 
         if len(same) == 1:
             pending["recorded"].add(same[0]["n"])
             related = True
+
+    # Buttons under the record that was just made (category, ↩️ 取消這筆,
+    # 🔍 改成比價): on LINE they make the other buttons vanish, so offer
+    # 🏷️ 其他價格 again. ↩️ / 改成比價 of a product puts it back on the list.
+    words = text.split()
+
+    if words and words[0].upper() in ("CAT", "UNDO", "CMP"):
+        related = True
+
+    if len(words) == 3 and words[0].upper() in ("UNDO", "CMP") and _undone(reply):
+        amount = clean_amount(words[2])
+        same = [
+            e for e in pending["entries"]
+            if e["n"] in pending["recorded"] and e["amount"] == amount and currency == words[1].upper()
+        ]
+
+        if len(same) == 1:
+            pending["recorded"].discard(same[0]["n"])
 
     left = products_left(pending)
 
@@ -569,12 +588,22 @@ def _track_product_tap(user_key, platform, text, reply):
         return reply
 
     if related and platform == "LINE":
+        pending["time"] = time.time()
         reply = as_reply(reply)
-
-        if len(reply.buttons) < 13:
-            reply.buttons.append((OTHER_PRICES_LABEL, OTHER_PRICES))
+        # First, not last: LINE shows only the first few quick replies
+        # without scrolling (the 🏠 移到日常 lesson of 2 Dec 2026).
+        reply.buttons = [b for b in reply.buttons if b[1] != OTHER_PRICES]
+        reply.buttons = ([(OTHER_PRICES_LABEL, OTHER_PRICES)] + reply.buttons)[:13]
+        reply.text = (
+            f"{reply.text}\n\n🏷️ 同一張照片還有 {len(left)} 個價格沒記帳：按「🏷️ 其他價格」"
+        )
 
     return reply
+
+
+def _undone(reply):
+    """True when a ↩️ / 改成比價 reply says the record was removed."""
+    return str(reply.text if isinstance(reply, Reply) else reply or "").startswith("↩️ 已取消")
 
 
 def telegram_keyboard_after_tap(markup, data):
