@@ -19,7 +19,7 @@ import re
 from commands.expenses import remember_shown_list
 from commands.reports import WEEKDAYS, counted_rows, expense_time, now
 from formatters import bucket_label, format_budget_block, is_default_trip
-from replies import Reply
+from replies import DATE_PICKER_BUTTON, Reply
 from sheets_api import get_active_trip, get_budget, list_expenses, to_number
 
 MAX_LIST_CHARS = 3800
@@ -253,6 +253,7 @@ def list_buttons(kind, date, today, on_trip):
             buttons.append(("後一天 ▶", f"明細 {after.month}/{after.day}"))
 
         buttons.append(("📅 本趟明細", "本趟明細") if on_trip else ("📅 本月明細", "本月明細"))
+        buttons.append(DATE_PICKER_BUTTON)
         return buttons
 
     buttons = [("🧾 最近 10 筆", "明細")]
@@ -265,4 +266,5 @@ def list_buttons(kind, date, today, on_trip):
     if kind != "trip" and on_trip:
         buttons.append(("📅 本趟明細", "本趟明細"))
 
+    buttons.append(DATE_PICKER_BUTTON)
     return buttons

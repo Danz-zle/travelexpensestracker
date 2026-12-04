@@ -18,9 +18,21 @@ Platform limits respected here:
 MAX_DATA_BYTES = 64
 MAX_URL_CHARS = 1000
 
+# A button with this data opens LINE's own calendar (datetime picker,
+# mode date). The chosen date comes back in the postback event and the
+# LINE webhook turns it into 「明細 2026/12/1」. Telegram has no built-in
+# date picker for bots, so it never shows this button. (4 Dec 2026)
+DATE_PICKER = "DATEPICK"
+DATE_PICKER_BUTTON = ("📆 選日期", DATE_PICKER)
+
 
 def is_link(data):
     return str(data).startswith("https://")
+
+
+def taipei_today():
+    import datetime as dt
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
 
 
 class Reply:
@@ -48,13 +60,16 @@ def as_reply(value):
 
 def telegram_markup(reply):
     """Inline keyboard: up to 4 buttons per row."""
-    if not reply.buttons:
+    if not [b for b in reply.buttons if b[1] != DATE_PICKER]:
         return None
 
     rows = []
     row = []
 
     for label, data in reply.buttons:
+        if data == DATE_PICKER:
+            continue
+
         if is_link(data):
             row.append({"text": label, "url": data})
         else:
@@ -71,6 +86,11 @@ def telegram_markup(reply):
 
 
 def line_action(label, data):
+    if data == DATE_PICKER:
+        today = taipei_today().isoformat()
+        return {"type": "datetimepicker", "label": label, "data": DATE_PICKER,
+                "mode": "date", "initial": today, "max": today}
+
     if is_link(data):
         return {"type": "uri", "label": label, "uri": data}
 

@@ -581,7 +581,11 @@ def line_webhook():
 
         user_id = event.get("source", {}).get("userId", "unknown")
 
-        if event.get("type") == "postback":
+        if event.get("type") == "postback" and ((event.get("postback") or {}).get("params") or {}).get("date"):
+            # 📆 選日期 (LINE date picker): show that day's records.
+            year, month, day = event["postback"]["params"]["date"].split("-")[:3]
+            text = f"明細 {int(year)}/{int(month)}/{int(day)}"
+        elif event.get("type") == "postback":
             # A quick-reply button was tapped.
             text = (event.get("postback") or {}).get("data", "")
         elif event.get("type") == "message" and event.get("message", {}).get("type") == "text":

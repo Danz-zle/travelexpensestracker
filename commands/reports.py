@@ -15,7 +15,7 @@ import re
 
 from categories import CATEGORIES, ICONS
 from formatters import is_default_trip
-from replies import Reply
+from replies import DATE_PICKER_BUTTON, Reply
 from sheets_api import get_active_trip, get_budget, list_expenses, to_number
 
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
@@ -220,7 +220,11 @@ def handle_report(user_key, period):
             if when and start <= when.date() <= end:
                 rows.append(expense)
 
-    buttons = [b for b in NAV_BUTTONS if report_period(b[1]) != period]
+    # All five periods, always in the same order; the one shown is ✓ marked
+    # (owner 4 Dec: 今天 seemed missing when it was hidden). 📆 選日期 last
+    # (LINE only).
+    buttons = [(f"✓ {label}" if report_period(word) == period else label, word) for label, word in NAV_BUTTONS]
+    buttons.append(DATE_PICKER_BUTTON)
 
     # The records behind these totals (commands/lists.py), first.
     list_button = report_list_button(period, today)
@@ -246,11 +250,18 @@ def handle_report(user_key, period):
         except Exception as e:
             print("Daily budget line error:", type(e).__name__)
 
+    # 📊 統計 opens 今天: tell people a single day can be looked up.
+    yesterday = today - dt.timedelta(days=1)
+    hint = f"📆 查某一天：輸入日期，例如 {yesterday.month}/{yesterday.day}" if period == "today" else ""
+
     if not rows:
         text = f"{header}\n\n這段期間還沒有花費紀錄。"
 
         if pace_line:
             text += f"\n\n{pace_line}"
+
+        if hint:
+            text += f"\n\n{hint}"
 
         return Reply(text, buttons)
 
@@ -298,6 +309,10 @@ def handle_report(user_key, period):
     if pace_line:
         lines.append("")
         lines.append(pace_line)
+
+    if hint:
+        lines.append("")
+        lines.append(hint)
 
     return Reply("\n".join(lines), buttons)
 
