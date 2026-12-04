@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1280px; height: 720px; font-family: 'Noto Sans CJK TC', 'Noto Sans TC', sans-serif; }
+  .cover {
+    width: 1280px; height: 720px; background: #0F4C4C; color: #FFFDF7;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 70px; position: relative; overflow: hidden;
+  }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid rgba(168,213,207,0.16); }
+  .left { display: flex; flex-direction: column; gap: 26px; z-index: 1; }
+  .pill { align-self: flex-start; background: #F6A93B; color: #3A1D00; font-size: 30px; font-weight: 700; padding: 8px 28px; border-radius: 999px; }
+  h1 { font-size: 88px; font-weight: 900; letter-spacing: 2px; white-space: nowrap; line-height: 1.05; }
+  .tag { font-size: 38px; font-weight: 500; color: #D8EEEA; }
+  .chips { display: flex; gap: 14px; margin-top: 6px; }
+  .chip { font-size: 28px; font-weight: 700; color: #0F4C4C; background: #FFFDF7; padding: 9px 18px; border-radius: 16px; }
+  .right { display: flex; flex-direction: column; gap: 22px; width: 350px; flex: none; z-index: 1; }
+  .bubble { font-size: 31px; font-weight: 500; padding: 20px 28px; border-radius: 28px; line-height: 1.3; }
+  .me { align-self: flex-end; background: #A8E6A1; color: #10302F; border-bottom-right-radius: 8px; }
+  .bot { align-self: flex-start; background: #FFFDF7; color: #10302F; border-bottom-left-radius: 8px; }
+  .bot b { color: #0F4C4C; font-weight: 900; }
+  .money { color: #C46A00; font-weight: 900; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="ring" style="width:620px;height:620px;right:-120px;top:-180px"></div>
+  <div class="ring" style="width:420px;height:420px;right:300px;bottom:-260px"></div>
+  <div class="left">
+    <div class="pill">Telegram 記帳機器人・免費</div>
+    <h1>旅遊記帳小幫手</h1>
+    <div class="tag">日常＋出國記帳・比價・換算</div>
+    <div class="chips">
+      <span class="chip">拍收據</span><span class="chip">語音輸入</span><span class="chip">任何幣別</span><span class="chip">每月預算</span>
+    </div>
+  </div>
+  <div class="right">
+    <div class="bubble me">拉麵 1200</div>
+    <div class="bubble bot"><b>✓ 已記帳</b> JPY 1,200<br>≈ NT$246</div>
+    <div class="bubble bot">今天還能花 <span class="money">NT$850</span></div>
+  </div>
+</div>
+</body>
+</html>
