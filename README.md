@@ -51,68 +51,43 @@ Temporary choices (pending photo, currency question, price list, delete confirma
 
 ```mermaid
 flowchart TD
-    user["User"]
-    tg["Telegram"]
-    ln["LINE"]
-    user -->|"text / photo / voice / button"| tg
-    user -->|"text / photo / voice / button"| ln
+    user["User on Telegram or LINE"]
+    hooks["Webhooks on Render: /webhook (Telegram, secret token) and /line-webhook (LINE, signature)"]
+    dedupe["app.py: skip re-sent events"]
+    media["Photos and voice: photo_groups.py, commands/media.py"]
+    router["app.py router: menu words, commands, buttons"]
 
-    subgraph render["Render - Python Flask (app.py)"]
-        hooks["Webhooks: /webhook (secret token) and /line-webhook (signature)"]
-        dedupe["Skip re-sent events"]
-        media["Photos and voice: photo_groups.py, commands/media.py"]
-        router["Router: menu words, commands, buttons"]
-        quick["記帳 and record buttons: commands/quick.py"]
+    subgraph handlers["Handlers (commands/)"]
+        quick["記帳 and record buttons: quick.py"]
         stats["統計 and 明細: reports.py, lists.py, pace.py"]
-        conv["換算: commands/convert.py"]
-        shop["比價: shopping.py, evaluator.py"]
-        trips["旅程: trips.py"]
-        exp["預算, 內容, delete: expenses.py"]
-        reply["replies.py: Telegram buttons / LINE quick replies"]
-
-        hooks --> dedupe
-        dedupe --> media
-        dedupe --> router
-        media -->|"after a button tap or voice"| router
-        router --> quick
-        router --> stats
-        router --> conv
-        router --> shop
-        router --> trips
-        router --> exp
-        media --> reply
-        quick --> reply
-        stats --> reply
-        conv --> reply
-        shop --> reply
-        trips --> reply
-        exp --> reply
+        money["換算 and 比價: convert.py, shopping.py"]
+        other["預算, 內容, delete: expenses.py; 旅程: trips.py"]
     end
 
-    tg -->|"HTTPS webhook"| hooks
-    ln -->|"HTTPS webhook"| hooks
+    reply["replies.py: Telegram buttons or LINE quick replies"]
+    out["User gets the reply"]
 
-    gemini["Google Gemini API (free tier)"]
+    gemini["Google Gemini API, free tier"]
     fx["open.er-api.com exchange rates"]
     script["Google Apps Script web app"]
     sheets[("Google Sheets")]
 
+    user -->|"HTTPS webhook"| hooks
+    hooks --> dedupe
+    dedupe -->|"photo or voice"| media
+    dedupe -->|"text or button"| router
     media -->|"ai_reader.py"| gemini
-    quick -->|"exchange.py"| fx
-    conv -->|"exchange.py"| fx
-    shop -->|"exchange.py"| fx
-    quick -->|"sheets_api.py"| script
-    stats -->|"sheets_api.py"| script
-    shop -->|"sheets_api.py"| script
-    trips -->|"sheets_api.py"| script
-    exp -->|"sheets_api.py"| script
+    media -->|"button tap or voice text"| router
+    media -->|"draft with buttons"| reply
+    router --> handlers
+    handlers -->|"exchange.py"| fx
+    handlers -->|"sheets_api.py, one call at a time"| script
     script <-->|"read / write"| sheets
+    handlers --> reply
+    reply -->|"Telegram / LINE reply API"| out
 
-    reply -->|"sendMessage / reply API"| tg
-    reply -->|"reply API"| ln
-
-    github["GitHub main branch"] -.->|"auto-deploy"| render
-    wake["cron-job.org, GitHub Actions, self-ping"] -.->|"keep awake at meal times"| hooks
+    github["GitHub main branch"] -.->|"auto-deploy"| hooks
+    wake["cron-job.org, GitHub Actions, self-ping"] -.->|"awake 11-14 and 18-20 Taipei"| hooks
 ```
 
 ---
