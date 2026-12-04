@@ -2,130 +2,117 @@
 
 ## Project Overview
 
-Travel Expense Tracker is a dual-platform chatbot running on:
+A chat bot on **Telegram** and **LINE** for Taiwan-based travellers. It is a personal tool for now (not a public product). Replies are in Traditional Chinese; command names may be English.
 
-* Telegram
-* LINE
+### Module A – Smart Shopping (比價 and 換算)
 
-It helps users:
+* Compare an overseas price with the Taiwan price: card price (+1.5% overseas fee), estimated tourist tax refund (Japan, Korea, Thailand), verdict 划算 / 價差不大 / 不划算
+* Taiwan price typed in the shop (「比價 手帕 JPY 3000 台灣 450」) or found with the 🔎 查台灣價 (BigGo) button; saved for next time
+* 🛒 買了 records the item as an expense
+* Currency converter, any currency to any (「SGD 500 HKD」), with NT$ and card price; 換算 tables with 12 currency buttons
 
-### Module A – Smart Shopping
+### Module B – Expense Tracking (記帳)
 
-Compare overseas prices against Taiwan reference prices.
-
-Features:
-
-* Currency conversion
-* Taiwan price database
-* BUY / NORMAL / DON'T BUY recommendations
-* Real cost: 1.5% card fee and estimated tourist tax refund (Japan, Korea, Thailand)
-* "🛒 買了" button records the item as an expense
-* Multi-currency support
-
-### Module B – Expense Tracking
-
-Track travel and daily expenses.
-
-Features:
-
-* Daily mode
-* Trip mode
-* Budget management
-* Expense summaries
-* Recent expense review
-* Expense deletion
-* Trip deletion
+* Type 「拉麵 1200」 to record; several lines = several records; voice messages and receipt / price-tag photos (Google Gemini, free tier) with Chinese translation of receipt lines
+* Any currency (JPY, GBP, 英鎊, £ …); trips remember their currency; a photo with no clear currency asks
+* Categories, one-tap undo, 🏠 移到日常, trip end with summary
+* 日常 (daily life) works by month; trips count everything in the trip
+* Budgets: 日常 = monthly budget, trip = budget + days; 「今天還能花」 in 📊 統計 and 💰 預算
+* 📊 統計: 今天 / 昨天 / 本週 / 本月 / 上個月 / 本趟 with category split
+* 🧾 明細: last 10 records; 📅 本月明細 / 本趟明細 / 上個月明細 grouped by day; one day by typing 「12/1」 or the LINE 📆 選日期 calendar
 
 ---
 
 # Architecture
 
-## Frontend
+| Part | What |
+|---|---|
+| Chat apps | Telegram bot (@travel_expense_helper_bot), LINE Official Account (Messaging API) |
+| Backend | Python Flask on Render (free plan), gunicorn, one worker |
+| Data | Google Sheets, reached only through a Google Apps Script web app (sheets_api.py) |
+| Exchange rates | open.er-api.com (daily mid-market rates, cached 1 hour) |
+| Photos and voice | Google Gemini API, free tier (ai_reader.py) |
+| Deploys | Every commit to `main` on GitHub deploys to Render automatically |
+| Keep-awake | cron-job.org + keep_awake.py self-ping + GitHub Actions backup: awake 11:00–14:00 and 18:00–20:00 Taipei; outside those hours the first message takes about 50 s |
 
-Telegram Bot
+## Traffic Flow
 
-LINE Bot
+1. A user sends a message, photo or voice message on Telegram or LINE.
+2. The platform calls the webhook on Render: `/webhook` (Telegram, checked with a secret token) or `/line-webhook` (LINE, checked with the `X-Line-Signature` HMAC). Anything else gets HTTP 403.
+3. `app.py` skips events it has already handled (`SEEN_EVENTS`, for re-sent messages).
+4. Photos and voice: `photo_groups.py` collects photos sent together, `ai_reader.py` downloads them and asks Gemini, and `commands/media.py` builds the draft. Nothing is saved until a button is tapped; a voice message is then handled like typed text.
+5. Text and button taps: `menu.py` and `command_aliases.py` turn menu labels and aliases into plain words; `app.route_text_message` picks the handler in this order: commands, lists and reports, buttons, 換算, 比價, and finally 記帳 (any message with an amount).
+6. Handlers read and write Google Sheets through `sheets_api.py` (JSON POST to the Apps Script, one call at a time) and convert money with `exchange.py`.
+7. `replies.py` turns the answer into Telegram inline buttons or LINE quick replies (LINE also gets the 📆 選日期 date picker), and Flask sends it back.
 
-## Backend
-
-Render
-
-Python Flask
-
-## Database
-
-Google Sheets
-
-## API Layer
-
-Google Apps Script Web App
-
-## Hosting & Traffic Flow
-
-Render hosts the Python Flask backend, with source code maintained in this GitHub repository. Flask receives Telegram and LINE webhooks and sends replies through their respective messaging APIs. Deployment commands and automatic deployment behavior depend on the Render service configuration, which is managed outside this repository.
-
-1. A user sends a message through Telegram or LINE.
-2. The messaging platform forwards an HTTPS webhook request to the application on Render.
-3. Flask reads the message and builds a platform-specific user key. The LINE handler verifies the request's HMAC-SHA256 signature using the channel secret.
-4. `command_aliases.py` normalizes supported command aliases before `app.py` routes the message.
-5. The router selects Smart Shopping (`commands/shopping.py`), Expense & Budget Tracking (`commands/expenses.py`), Trip Management (`commands/trips.py`), or a utility handler.
-6. When required, `exchange.py` fetches exchange rates from ExchangeRate-API at `open.er-api.com`. Separately, `sheets_api.py` sends JSON POST requests to a Google Apps Script Web App for Google Sheets operations.
-7. The handler builds the response using formatting helpers for prices, totals, budgets, and bucket labels.
-8. Flask sends the response through Telegram's Bot API or LINE's Messaging API for delivery to the user.
-
-Google Sheets provides persistent storage for Taiwan reference prices, expenses, budgets, and trip records. Temporary interaction state in `state.py` holds the last item awaiting a Taiwan price, recent-expense selections, and pending expense or trip deletions. This state is held in Python dictionaries, is lost when the process restarts, and is separate in each application process.
-
-The implemented webhook signature check applies to LINE. Telegram webhook secret-token validation is absent from the Flask handler. The Python Sheets client sends no application authentication header or shared-secret field; Apps Script access controls depend on its separately managed deployment.
+Temporary choices (pending photo, currency question, price list, delete confirmation …) are kept in memory (`state.py`) for up to 30 minutes and are lost when the server restarts; the bot then asks again. Every saved record is in Google Sheets.
 
 ## Architecture Diagram
-
-The diagram shows message processing, external service calls, and outbound replies. The dashed GitHub link identifies the source repository used for the hosted application. Render deployment settings determine how source changes reach the service.
 
 ```mermaid
 flowchart TD
     user["User"]
-    telegram["Telegram Bot API"]
-    line["LINE Messaging API"]
-    github["GitHub source repository"]
+    tg["Telegram"]
+    ln["LINE"]
+    user -->|"text / photo / voice / button"| tg
+    user -->|"text / photo / voice / button"| ln
 
-    user -->|"Message"| telegram
-    user -->|"Message"| line
+    subgraph render["Render - Python Flask (app.py)"]
+        hooks["Webhooks: /webhook (secret token) and /line-webhook (signature)"]
+        dedupe["Skip re-sent events"]
+        media["Photos and voice: photo_groups.py, commands/media.py"]
+        router["Router: menu words, commands, buttons"]
+        quick["記帳 and record buttons: commands/quick.py"]
+        stats["統計 and 明細: reports.py, lists.py, pace.py"]
+        conv["換算: commands/convert.py"]
+        shop["比價: shopping.py, evaluator.py"]
+        trips["旅程: trips.py"]
+        exp["預算, 內容, delete: expenses.py"]
+        reply["replies.py: Telegram buttons / LINE quick replies"]
 
-    subgraph render["Render - Python Flask backend"]
-        webhooks["Incoming webhook handlers"]
-        router["Command Normalizer & Router"]
-        shopping["Smart Shopping"]
-        expenses["Expense & Budget Tracking"]
-        trips["Trip Management"]
-        reply["Format result and send reply"]
-
-        webhooks --> router
-        router --> shopping
-        router --> expenses
+        hooks --> dedupe
+        dedupe --> media
+        dedupe --> router
+        media -->|"after a button tap or voice"| router
+        router --> quick
+        router --> stats
+        router --> conv
+        router --> shop
         router --> trips
-        shopping --> reply
-        expenses --> reply
+        router --> exp
+        media --> reply
+        quick --> reply
+        stats --> reply
+        conv --> reply
+        shop --> reply
         trips --> reply
+        exp --> reply
     end
 
-    telegram -->|"HTTPS webhook"| webhooks
-    line -->|"HTTPS webhook - HMAC-SHA256 check"| webhooks
-    github -.->|"Source code for hosted application"| webhooks
+    tg -->|"HTTPS webhook"| hooks
+    ln -->|"HTTPS webhook"| hooks
 
-    fx["ExchangeRate-API - open.er-api.com"]
-    script["Google Apps Script Web App"]
-    data[("Google Sheets - persistent data")]
-    outbound["Telegram Bot API / LINE Messaging API"]
-    delivered["User receives bot reply"]
+    gemini["Google Gemini API (free tier)"]
+    fx["open.er-api.com exchange rates"]
+    script["Google Apps Script web app"]
+    sheets[("Google Sheets")]
 
-    shopping -->|"exchange.py - fetch rates"| fx
-    expenses -->|"exchange.py - fetch rates"| fx
-    shopping -->|"sheets_api.py - JSON POST"| script
-    expenses -->|"sheets_api.py - JSON POST"| script
-    trips -->|"sheets_api.py - JSON POST"| script
-    script <-->|"Read and write records"| data
-    reply -->|"Outbound sendMessage / reply API call"| outbound
-    outbound --> delivered
+    media -->|"ai_reader.py"| gemini
+    quick -->|"exchange.py"| fx
+    conv -->|"exchange.py"| fx
+    shop -->|"exchange.py"| fx
+    quick -->|"sheets_api.py"| script
+    stats -->|"sheets_api.py"| script
+    shop -->|"sheets_api.py"| script
+    trips -->|"sheets_api.py"| script
+    exp -->|"sheets_api.py"| script
+    script <-->|"read / write"| sheets
+
+    reply -->|"sendMessage / reply API"| tg
+    reply -->|"reply API"| ln
+
+    github["GitHub main branch"] -.->|"auto-deploy"| render
+    wake["cron-job.org, GitHub Actions, self-ping"] -.->|"keep awake at meal times"| hooks
 ```
 
 ---
@@ -133,49 +120,69 @@ flowchart TD
 # Project Structure
 
 ```text
-app.py
-
-config.py
-state.py
-
-command_aliases.py
-
-currency_utils.py
-sheets_api.py
-formatters.py
+app.py                 Flask app: webhooks, duplicate guard, router, usage counter
+config.py              Settings (from Render environment) and the 13 common currencies
+state.py               In-memory pending choices (lost on restart)
+menu.py                Telegram keyboard, LINE rich menu, menu words
+command_aliases.py     English command aliases
+replies.py             Reply with buttons; Telegram / LINE button formats; LINE date picker
+formatters.py          Shared text formats (bucket label, budget block)
+currency_names.py      Any ISO currency, Chinese names (英鎊 …), symbols (£)
+currency_utils.py      Reading amounts and currencies from text
+exchange.py            Exchange rates (open.er-api.com, cached 1 hour)
+evaluator.py           Card fee, tax refund, 比價 verdict
+categories.py          Category guess from the item name
+sheets_api.py          All Google Sheets calls (Apps Script web app)
+ai_reader.py           Gemini: photos, voice, name translation
+photo_groups.py        Photos sent together (Telegram album / LINE image set)
+keep_awake.py          Self-ping during the awake hours
+telegram_security.py   Telegram webhook secret
+gunicorn.conf.py       60 s request limit
+taiwan_prices.json     Old seed list of Taiwan prices (the sheet is the real list)
 
 commands/
-├── __init__.py
-├── utility.py
-├── shopping.py
-├── expenses.py
-├── trips.py
+├── quick.py           記帳 one-liner, several lines, undo, category / 改成比價 / 移到日常 buttons
+├── media.py           Photo and voice drafts, currency question, 其他價格
+├── reports.py         📊 統計 reports; 日常 monthly totals
+├── lists.py           📅 本月明細 / 本趟明細 / 上個月明細, one day (「12/1」)
+├── pace.py            「今天還能花」: trip days and the 日常 monthly budget
+├── expenses.py        預算, 🧾 明細 (RECENT), 內容, delete, SPENT
+├── convert.py         換算 (any currency to any) and tables
+├── shopping.py        比價 and Taiwan prices
+├── trips.py           NEWTRIP, MYTRIPS, trip end, DELETETRIP
+└── utility.py         START, HELP, STATUS, RATE
 
-services/
-(data reserved)
-
-data/
-(reserved)
-
-exchange.py
-evaluator.py
-
-requirements.txt
+static/                LINE rich menu pictures (v3 is live) and the scripts that draw them
+.github/workflows/     wake.yml: backup wake-up at 11:00 and 18:00 Taipei
 ```
+
+Tests are kept outside the repository (simulations with a fake Apps Script, fake Gemini and fake Telegram / LINE).
 
 # Google Sheets Tabs
 
-Spreadsheet: "Travel Expense Tracker". Column order checked against the live sheet on 1 Dec 2026.
+Spreadsheet: "Travel Expense Tracker". The bound Apps Script (Extensions → Apps Script, Code.gs, Version 11) is the only code that writes to it. Python never assumes column positions; it sends and reads named fields.
 
 | Tab | Columns, left to right | Purpose |
 |---|---|---|
-| Sheet1 | Timestamp, Item, Currency, Original Price, Converted TWD, Taiwan Price, Difference %, Decision, Raw Message | Log of every price check |
-| TaiwanPrices | item, taiwan_price | Taiwan reference prices |
-| Expenses | timestamp, user_key, trip_name, item, currency, original_price, converted_twd, platform, category | Expense records (category from Dec 2026; older rows blank) |
-| Budget | user_key, trip_name, budget_twd, last_updated, days | Budget per trip; days = planned trip length (Apps Script Version 11) |
-| Trips | user_key, trip_name, is_active, created_at, last_updated | Trips and the active trip |
+| Sheet1 | Timestamp, Item, Currency, Original Price, Converted TWD, Taiwan Price, Difference %, Decision, Raw Message | Log of every 比價 |
+| TaiwanPrices | item, taiwan_price | Taiwan reference prices (shared by all users) |
+| Expenses | timestamp, user_key, trip_name, item, currency, original_price, converted_twd, platform, category (I), details (J) | Records; category from 1 Dec 2026, translated receipt lines from 2 Dec 2026 (Version 10) |
+| Budget | user_key, trip_name, budget_twd, last_updated, days (E) | Budget per trip, or the 日常 monthly budget; days = trip length (Version 11) |
+| Trips | user_key, trip_name, is_active, created_at, last_updated | Trips and the active trip (日常 = "Default") |
 
-The Apps Script bound to this spreadsheet (Extensions → Apps Script, file Code.gs) is the only code that writes to it. Python never assumes column positions; it sends and reads named fields.
+# Quick Command Reference
+
+| Want to | Type or tap |
+|---|---|
+| Record | 拉麵 1200 · 拉麵 JPY 1200 · Tesco GBP 55.30 · several lines at once · a photo or voice message |
+| Undo / fix | ↩️ 取消這筆 and category buttons under each record |
+| Today's spending | 📊 統計 (= 今天), then 昨天 · 本週 · 本月 · 本趟 |
+| Records | 🧾 明細 (last 10) · 本月明細 · 本趟明細 · 上個月明細 · 12/1 · 📆 選日期 (LINE) · 內容 N (receipt lines) |
+| Budget | 💰 預算 · BUDGET 20000 (日常, per month) · BUDGET 30000 5天 (trip) · 天數 5 |
+| Convert | 💱 換算・比價 · SGD 500 HKD · JPY 3000 · 換算 KRW |
+| Compare with Taiwan | 比價 AirPods Pro JPY 39800 · 比價 手帕 JPY 3000 台灣 450 · 台灣 450 |
+| Trips | 🧳 旅程 (MYTRIPS) · NEWTRIP 北海道 2027 · 結束旅程 · DELETETRIP 名稱 |
+| Help | 📖 說明 (HELP) · STATUS |
 
 ---
 
@@ -202,17 +209,9 @@ The Apps Script bound to this spreadsheet (Extensions → Apps Script, file Code
 
 ## General
 
-START
+START · HELP (📖 說明) · STATUS
 
-HELP
-
-STATUS
-
-RATE USD
-
-RATE JPY
-
-RATE CNY
+RATE JPY, 換算 KRW (table of round amounts with card prices) · SGD 500 HKD (any currency to any) · JPY 3000 (NT$ and card price)
 
 ---
 
@@ -244,7 +243,7 @@ Result (since 1 Dec 2026, Version 2.6):
 
   Below the minimum the reply shows the threshold instead. Rates are estimates checked in December 2026; update `TAX_REFUND` if the rules change.
 * Button "🛒 買了，記一筆" (data `BUY <CUR> <amount> <item>`, item shortened to fit 64 bytes) records the item as an expense in the active trip, with the usual category and undo buttons (no 改成比價 button, since it already came from a price check). It is also offered when there is no Taiwan price yet.
-* Price-check logs in the "Log" sheet keep the same columns; "decision" and "difference_percent" now use the card price.
+* Price-check logs in Sheet1 keep the same columns; "decision" and "difference_percent" now use the card price.
 
 ---
 
@@ -294,13 +293,11 @@ No need to save Taiwan prices before a trip:
 
 # Module B – Expense Tracking
 
-## Daily Mode
+## Daily Mode (日常)
 
-USEDEFAULT (also 結束旅程, 旅程結束, 回家, 回台灣, endtrip)
+USEDEFAULT (also 結束旅程, 旅程結束, 回家, 回台灣, endtrip) ends the trip and returns to 日常.
 
-All expenses are stored in:
-
-Default
+日常 records are stored under the trip name "Default". Since 4 Dec 2026 日常 works by month: the running total under each record (「🏠 日常｜本月 NT$X」), the budget, STATUS and the MYTRIPS 日常 line count the current month only (Taipei time). Older months stay in the sheet and can be seen with 上個月明細 or a date.
 
 ## Photos and Voice (since 2 Dec 2026, Version 3.0)
 
@@ -378,44 +375,46 @@ Coffee TWD 80
 
 ## Set Budget
 
-BUDGET 30000
+* 日常: `BUDGET 20000` = monthly budget, counted again from the 1st of each month.
+* Trip: `BUDGET 30000 5天` (budget and days), or `BUDGET 30000` then the 「這趟幾天？」 buttons; `天數 5` changes only the days.
+* 「今天還能花」 = (budget − spent before today) ÷ days left (trip days, or days left in the month for 日常). Shown in 📊 統計 (今天) and 💰 預算, never under records.
+* 💰 預算 alone shows the budget, what is spent and today's allowance.
 
 ---
 
-## Menus (since 1 Dec 2026)
+## Menus
 
-* Telegram: a six-button keyboard (📊 今天 · 🧳 本趟 · 📅 本月 · 🧾 最近 · 🔍 比價 · 📖 說明) stays in place of the normal keyboard, and "/" shows /today, /trip, /month, /recent, /help.
-* LINE: a rich menu (static/line_menu.png, drawn by static/make_line_menu.py) with the same six buttons. The bot creates it and sets it as the default on start-up when `LINE_RICH_MENU_ENABLED = True` in config.py. To remove it, delete "travel-menu-v1" in the LINE Official Account Manager or set the flag to False and delete it with the Messaging API.
-* Every button sends a plain word (今天, 本趟, 本月, 最近, 比價, 說明), so typing the word works too.
-* LINE for PC (Mac, Windows, Chrome) does not show rich menus or quick-reply buttons; this is a LINE limitation. On desktop LINE, type the words instead. Decided 1 Dec 2026 not to build a desktop-only menu.
+* Six buttons on both apps: 📊 統計 · 🧾 明細 · 🧳 旅程 / 💱 換算・比價 · 💰 預算 · 📖 說明.
+* Telegram: a keyboard that stays in place of the normal one; "/" shows /stats, /details, /trips, /convert, /budget, /help (old /today, /trip, /month, /recent still work).
+* LINE: rich menu "travel-menu-v3" (static/line_menu_v3.jpg, drawn from static/line_menu_v3.html by static/make_line_menu_v3.sh). The bot creates it and sets it as the default on start-up when `LINE_RICH_MENU_ENABLED = True` in config.py.
+* Every button sends a plain word (統計, 明細, 旅程, 換算, 預算, 說明), so typing the word works too.
+* LINE for PC (Mac, Windows, Chrome) does not show rich menus or quick-reply buttons (LINE limitation); on desktop LINE, type the words.
+* Usage counter: each handled message writes one log line with the command name and app only (「Used: 明細 LINE」), never amounts or items; used to choose future menu buttons.
 
-## Spending Reports (since 1 Dec 2026)
+## Spending Reports (📊 統計)
 
-Type one word (or tap the buttons under any report):
+Type one word or tap the buttons under any report:
 
 今天 · 昨天 · 本週 · 本月 · 上個月 · 本趟
 
 (English: TODAY, YESTERDAY, WEEK, MONTH, LASTMONTH, TRIP)
 
-Each report covers the current bucket (the active trip, or Daily) and shows the total, the split by category with percentages, the average per day (week, month, trip) and the three biggest expenses. 本趟 also shows the budget; in Daily mode it shows this month. Days run midnight to midnight, Taipei time; weeks start on Monday.
+Each report covers the current bucket (the active trip, or 日常) and shows the total, the split by category, the average per day (week, month, trip) and the three biggest expenses. 本趟 shows the trip budget; in 日常, 本趟 shows this month and 本月 shows the monthly budget. 今天 ends with 「今天還能花」 when a budget is set, and with a hint to look up a day. Days run midnight to midnight, Taipei time; weeks start on Monday.
 
-## View Expense Summary
+Buttons under each report: the 明細 of the same period first (📋 當天明細, 📅 本月明細, 📅 上個月明細, 📅 本趟明細), then 📆 選日期 (LINE only), then all five periods in a fixed order with the current one marked 「✓ 今天」 (🏁 結束旅程 comes first on 本趟 during a trip).
 
-EXPENSE
+## Lists by Period (明細)
 
-Alias:
-
-EXP
-
-SUMMARY
+* `本月明細` (日常) / `本趟明細` (trip) / `上個月明細`: every record of the period, grouped by day (newest day first) with each day's total and the budget.
+* One day: `12/1`, `明細 12/1`, `12月1日`, `今天明細`, `昨天明細`, or LINE's 📆 選日期 button (opens LINE's own calendar). ◀ 前一天 / 後一天 ▶ buttons.
+* `EXPENSE` and `全部明細` (old words) open 本月明細 in 日常 and 本趟明細 on a trip.
+* Numbers in a list are used by `內容 N` (translated receipt lines). Only the current bucket is listed.
 
 ---
 
-## Recent Expenses
+## Recent Expenses (🧾 明細)
 
-RECENT
-
-RECENT 20
+明細 (= RECENT): the last 10 records, newest first, with a 📅 本月明細 / 📅 本趟明細 button. RECENT 20 shows more (up to 30). DELETEEXPENSE uses these numbers.
 
 Aliases:
 
@@ -463,39 +462,12 @@ CANCEL
 
 # Supported Currencies
 
-TWD
+Any ISO 4217 currency that the exchange-rate service knows (about 160), since 4 Dec 2026:
 
-JPY
-
-USD
-
-EUR
-
-KRW
-
-HKD
-
-SGD
-
-MYR
-
-THB
-
-VND
-
-PHP
-
-KHR
-
-CNY
-
-Supported aliases:
-
-RMB
-
-YUAN
-
-人民幣
+* Common ones in any letter case and by name: TWD, JPY (yen, 円, 日幣, 日元), USD (美金, 美元), EUR (€, 歐元), KRW (₩, 韓元), HKD (港幣), SGD (新幣), MYR (RM, 馬幣), THB (฿, 泰銖), VND (越盾), PHP (披索), KHR, CNY (RMB, 人民幣).
+* Any other code in capitals (`Tesco GBP 55.30`), or by Chinese name or symbol (英鎊, £, 澳幣, 加幣, 紐幣, 瑞郎, 印尼盾 …). GBP, AUD, CAD, NZD, CHF, IDR, INR and AED also work in small letters.
+* Codes that are everyday English words (ALL, TOP, CUP, PEN, MAD, SOS, GEL, BOB, NAD, BAM, TVD, SHP) are never read from text, so 「UNIQLO TOP 590」 stays an item name.
+* Photos: a clear symbol wins; otherwise the trip's currency when it is certain; otherwise the bot asks with 💱 buttons (its guess first).
 
 ---
 
