@@ -315,10 +315,11 @@ def receipt_items(result):
     return [(name, qty, amount, off) for name, qty, amount, _, off in items[:MAX_RECEIPT_ITEMS]]
 
 
-def translate_leftovers(item, items, products):
+def translate_leftovers(item, items, products, item_what=""):
     """Gemini sometimes leaves names in katakana / hangul, mostly on long
     receipts. Ask once more, text only, for just those names. On any
-    problem the names stay as read."""
+    problem the names stay as read. A price-tag name still in kana after
+    that becomes brand + its 💡 line (see kana_fallback)."""
     names = []
 
     if NOT_TRANSLATED.search(item or ""):
@@ -332,15 +333,13 @@ def translate_leftovers(item, items, products):
 
     unique = list(dict.fromkeys(names))
     new = translate_names(unique)
-    print(f"Translate names: {len(unique)} left in kana / hangul, {'fixed' if new else 'kept'}")
+    mapping = {}
 
-    if not new:
-        return item, items, products
-
-    mapping = {
-        old: (clean_item(fresh).lstrip("=+-@ ") or old)
-        for old, fresh in zip(unique, new)
-    }
+    if new:
+        mapping = {
+            old: (clean_item(fresh).lstrip("=+-@ ") or old)
+            for old, fresh in zip(unique, new)
+        }
 
     def swap(name, limit):
         fresh = mapping.get(name, name)
@@ -350,7 +349,37 @@ def translate_leftovers(item, items, products):
     items = [(swap(n, 40), q, a, off) for n, q, a, off in items]
     products = [(swap(n, 30), a, w) for n, a, w in products]
 
+    # Price tags only: they have a 💡 line to fall back on. Receipt lines
+    # and shop names have none, so they stay as read.
+    if item and item_what:
+        item = kana_fallback(item, item_what)
+
+    products = [(kana_fallback(n, w), a, w) for n, a, w in products]
+    still = sum(1 for n in [item or ""] + [n for n, _, _, _ in items] + [n for n, _, _ in products]
+                if NOT_TRANSLATED.search(n))
+    print(f"Translate names: {len(unique)} left in kana / hangul, "
+          f"{'answered' if new else 'kept'}, {still} still in kana / hangul")
+
     return item, items, products
+
+
+def kana_fallback(name, what):
+    """A product name still in kana / hangul after the second request
+    (Japanese product lines with no Chinese name, e.g. 「新ウナコーワ」)
+    becomes the brand (first word, if it has no kana) + the first part
+    of the 💡 line: 「興和 止癢液」. Without a 💡 line the name stays."""
+    if not NOT_TRANSLATED.search(name or ""):
+        return name
+
+    short = re.split(r"[，,、；;。（(]", str(what or ""))[0].strip()
+
+    if not short:
+        return name
+
+    first = (name or "").split()[0] if (name or "").split() else ""
+    brand = first if first and not NOT_TRANSLATED.search(first) and first != short else ""
+
+    return clean_item(f"{brand} {short}".strip())[:30] or name
 
 
 MAX_LIST_CHARS = 3000
@@ -659,7 +688,9 @@ def handle_photo(user_key, images):
     total_missing = False
 
     products = price_products(result) if kind == "price_tag" else []
-    item, items, products = translate_leftovers(item, items, products)
+    item, items, products = translate_leftovers(
+        item, items, products, item_what=result.get("what") if kind == "price_tag" else ""
+    )
 
     # Structure only, never what was read (for checking misreads in the log).
     print(f"Photo read: photos={len(images)} type={kind or '-'} amount={'yes' if amount else 'no'} "
