@@ -36,9 +36,17 @@ def taipei_today():
 
 
 class Reply:
-    def __init__(self, text, buttons=None):
+    """text + optional buttons + optional picture.
+
+    image: (full_url, preview_url) of a JPEG served by the bot itself
+    (static/). The picture is sent BEFORE the text: Telegram sendPhoto,
+    LINE image message in the same reply. Used by the welcome and 說明
+    for the 「30 秒上手」 picture (4 Dec 2026)."""
+
+    def __init__(self, text, buttons=None, image=None):
         self.text = text
         self.buttons = []
+        self.image = image
 
         for label, data in (buttons or [])[:13]:
             if is_link(data):

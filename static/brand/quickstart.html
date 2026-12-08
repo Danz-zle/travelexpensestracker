@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1080px; height: 1350px; font-family: 'Noto Sans CJK TC', 'Noto Sans TC', 'Noto Color Emoji', sans-serif; }
+  .page { width: 1080px; height: 1350px; background: #0F4C4C; color: #FFFDF7; padding: 52px 56px 44px; display: flex; flex-direction: column; gap: 18px; }
+  .top { display: flex; align-items: center; gap: 18px; }
+  .pill { background: #F6A93B; color: #3A1D00; font-size: 30px; font-weight: 900; padding: 6px 22px; border-radius: 999px; }
+  .brand { font-size: 28px; color: #A8D5CF; font-weight: 500; }
+  h1 { font-size: 68px; font-weight: 900; letter-spacing: 2px; line-height: 1.1; }
+  .sub { font-size: 30px; color: #D8EEEA; font-weight: 500; margin-top: -4px; }
+  .rows { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+  .row { background: #FFFDF7; color: #10302F; border-radius: 26px; padding: 18px 26px; display: grid; grid-template-columns: 62px 116px 1fr; align-items: center; column-gap: 18px; row-gap: 6px; }
+  .num { grid-row: span 2; width: 58px; height: 58px; border-radius: 50%; background: #F6A93B; color: #3A1D00; font-size: 32px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  .label { grid-row: span 2; font-size: 36px; font-weight: 900; color: #0F4C4C; }
+  .bubble { justify-self: start; background: #A8E6A1; color: #10302F; font-size: 32px; font-weight: 700; padding: 6px 20px; border-radius: 18px; border-bottom-left-radius: 6px; }
+  .note { font-size: 25px; color: #3E5F5C; line-height: 1.35; }
+  .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 28px; color: #D8EEEA; }
+  .foot b { color: #FFFDF7; }
+  .ids { font-size: 22px; color: #A8D5CF; text-align: right; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top"><span class="pill">30 秒上手</span><span class="brand">旅遊記帳小幫手</span></div>
+  <h1>像聊天一樣打字就好</h1>
+  <div class="sub">不用學指令，下面這些照著打就會用</div>
+
+  <div class="rows">
+    <div class="row"><div class="num">1</div><div class="label">記帳</div>
+      <div class="bubble">拉麵 1200</div>
+      <div class="note">自動記好、分好類；打錯按「↩️ 取消這筆」</div></div>
+
+    <div class="row"><div class="num">2</div><div class="label">拍照</div>
+      <div class="bubble">📷 收據 / 價格標籤</div>
+      <div class="note">自動翻成中文，按「✅ 記帳」才會存</div></div>
+
+    <div class="row"><div class="num">3</div><div class="label">語音</div>
+      <div class="bubble">🎤 拉麵 一千二</div>
+      <div class="note">按住麥克風講一句，直接記帳</div></div>
+
+    <div class="row"><div class="num">4</div><div class="label">換算</div>
+      <div class="bubble">SGD 500 HKD</div>
+      <div class="note">任何幣別互換，順便算台幣和刷卡價</div></div>
+
+    <div class="row"><div class="num">5</div><div class="label">查帳</div>
+      <div class="bubble">12/1</div>
+      <div class="note">看那一天的明細；選單「📊 統計」看今天花多少</div></div>
+
+    <div class="row"><div class="num">6</div><div class="label">出國</div>
+      <div class="bubble">NEWTRIP 北海道</div>
+      <div class="note">第一筆會問幣別，之後自動用；回台打「結束旅程」</div></div>
+  </div>
+
+  <div class="foot">
+    <div>忘記了？點下方選單 <b>「📖 說明」</b></div>
+    <div class="ids">LINE @573gdbrk<br>Telegram @travel_expense_helper_bot</div>
+  </div>
+</div>
+</body>
+</html>

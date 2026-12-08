@@ -115,6 +115,18 @@ def send_telegram_message(chat_id, reply):
     # ride along with replies that have no inline buttons.
     payload["reply_markup"] = telegram_markup(reply) or menu.telegram_keyboard()
 
+    if reply.image:
+        # Picture first (Telegram fetches it from our static/ address).
+        # A failed picture never stops the text.
+        try:
+            requests.post(
+                TELEGRAM_BASE_URL + "/sendPhoto",
+                json={"chat_id": chat_id, "photo": reply.image[0]},
+                timeout=15
+            )
+        except Exception as e:
+            print("Telegram photo send error:", type(e).__name__)
+
     try:
         requests.post(TELEGRAM_BASE_URL + "/sendMessage", json=payload, timeout=10)
     except Exception as e:
@@ -146,6 +158,19 @@ def telegram_button_tapped(callback_id, chat_id, message_id, data="", markup=Non
         print("Telegram callback error:", type(e).__name__)
 
 
+def line_messages(reply, text_message):
+    """LINE reply: the picture (if any) first, then the text with its
+    quick-reply buttons. One reply can hold up to 5 messages, all free."""
+    if not reply.image:
+        return [text_message]
+
+    full, preview = reply.image
+    return [
+        {"type": "image", "originalContentUrl": full, "previewImageUrl": preview},
+        text_message,
+    ]
+
+
 def send_line_message(reply_token, reply):
     reply = as_reply(reply)
     message = {"type": "text", "text": reply.text}
@@ -158,7 +183,7 @@ def send_line_message(reply_token, reply):
         requests.post(
             "https://api.line.me/v2/bot/message/reply",
             headers={"Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}", "Content-Type": "application/json"},
-            json={"replyToken": reply_token, "messages": [message]},
+            json={"replyToken": reply_token, "messages": line_messages(reply, message)},
             timeout=10
         )
     except Exception as e:
@@ -321,6 +346,7 @@ USAGE_LABELS = {
     "handle_confirm_delete_trip": "CONFIRMDELETE",
     "handle_start": "START",
     "handle_help": "說明",
+    "handle_photo_help": "拍照教學",
     "handle_status": "STATUS",
     "handle_days": "天數",
     "handle_rate_table": "換算表",
@@ -406,6 +432,9 @@ def route_text_message(user_key, platform, text):
         return handle_start()
     if is_help_command(text):
         return handle_help()
+    # 「📷 怎麼拍收據」 button of the welcome and 說明 (4 Dec 2026).
+    if is_photo_help(text):
+        return handle_photo_help(platform)
     if is_status_command(text):
         return handle_status(user_key)
     # 「天數 5」: trip length for 「今天還能花」 (commands/pace.py).

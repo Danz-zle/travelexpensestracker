@@ -1,3 +1,4 @@
+from replies import Reply
 import ai_reader
 from exchange import convert_currency
 
@@ -50,29 +51,66 @@ def is_rate_command(text):
 TEST_NOTE = "（測試版：資料存在開發者的 Google 試算表，請勿記敏感資料）"
 
 
-def handle_start():
-    """/start on Telegram, and the welcome when someone adds the LINE bot."""
-    media = (
-        "📷 拍收據或價格標籤，自動翻成中文\n"
-        "🎤 也可以直接講語音\n"
-    ) if ai_reader.is_enabled() else ""
+# 「30 秒上手」 picture (static/brand/quickstart.jpg, source quickstart.html),
+# sent before the welcome and 說明 (owner approved 4 Dec 2026).
+# LINE and Telegram fetch it from the bot's own address; bump
+# QUICKSTART_VERSION when the picture changes (Telegram caches by URL).
+QUICKSTART_VERSION = "1"
 
+
+def public_base_url():
+    import os
+    return (os.environ.get("RENDER_EXTERNAL_URL") or "https://travelexpensestracker.onrender.com").rstrip("/")
+
+
+def quickstart_image():
+    base = public_base_url() + "/static/brand/"
     return (
+        base + "quickstart.jpg?v=" + QUICKSTART_VERSION,
+        base + "quickstart_preview.jpg?v=" + QUICKSTART_VERSION,
+    )
+
+
+PHOTO_HELP_WORDS = ["拍照教學", "怎麼拍收據", "拍收據教學", "photohelp"]
+TRY_RECORD = ("✏️ 試記一筆", "午餐 120")
+PHOTO_HELP_BUTTON = ("📷 怎麼拍收據", "拍照教學")
+TODAY_BUTTON = ("📊 今天花多少", "今天")
+MONTH_LIST_BUTTON = ("📅 本月明細", "本月明細")
+
+
+def is_photo_help(text):
+    return text.lower().strip() in PHOTO_HELP_WORDS
+
+
+def handle_photo_help(platform="Telegram"):
+    where = "按左下「＋」選相機或相簿" if platform == "LINE" else "按迴紋針 📎 選相機或相簿"
+    return Reply(
+        "📷 " + where + "，拍收據或價格標籤傳給我。\n"
+        "我會翻成中文、讀出金額，按「✅ 記帳」才會存。\n"
+        "一張長收據可以分幾張一起傳；🎤 也可以按住麥克風直接講。",
+        [TODAY_BUTTON]
+    )
+
+
+def handle_start():
+    """/start on Telegram, and the welcome when someone adds the LINE bot:
+    the 「30 秒上手」 picture, a short text and three try-it buttons."""
+    return Reply(
         "👋 歡迎使用 旅遊記帳小幫手\n"
         "日常＋出國記帳・比價・換算，打一句話就好\n\n"
-        "💰 記帳：拉麵 1200（旅程中自動用當地幣別）\n"
-        + media +
-        "🔍 比價：比價 AirPods JPY 39800\n"
-        "💱 換算：SGD 500 HKD\n"
-        "📊 統計：今天花多少、今天還能花多少\n"
-        "🧳 開始旅程：NEWTRIP 北海道 2027\n"
-        "🏠 平常在台灣也能記帳，每月預算、今天還能花\n\n"
-        "👇 常用功能都在下方選單，先點「說明」看看\n"
-        + TEST_NOTE
+        "👆 上面這張圖就是 30 秒上手\n"
+        "先試一筆看看？點下面按鈕（試記的按 ↩️ 就能取消）\n"
+        + TEST_NOTE,
+        [TRY_RECORD, PHOTO_HELP_BUTTON, TODAY_BUTTON],
+        image=quickstart_image()
     )
 
 
 def handle_help():
+    return Reply(help_text(), [PHOTO_HELP_BUTTON, TODAY_BUTTON, MONTH_LIST_BUTTON], image=quickstart_image())
+
+
+def help_text():
     return (
         "📖 使用說明 / Guide\n"
         "（最常用的功能都在下方選單）\n\n"
