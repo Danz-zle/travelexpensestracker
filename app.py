@@ -106,6 +106,62 @@ UNEXPECTED_ERROR_REPLY = (
 # Sending
 # -------------------------
 
+# Telegram photo: uploaded from our own static/ folder, not sent as a
+# URL. With a URL, Telegram downloads the picture from this server while
+# our single worker is still waiting for sendPhoto, so the download can
+# never be answered and the picture times out (seen 8 Dec 2026; LINE is
+# fine because it downloads after our reply). After the first upload
+# Telegram's file_id is reused, so later welcomes send no file at all.
+TELEGRAM_PHOTO_IDS = {}
+
+
+def static_path_for(url):
+    """https://…/static/brand/quickstart.jpg?v=1 → static/brand/quickstart.jpg"""
+    import os
+    path = url.split("?", 1)[0]
+    if "/static/" not in path:
+        return None
+    local = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", path.split("/static/", 1)[1])
+    return local if os.path.isfile(local) else None
+
+
+def send_telegram_photo(chat_id, url):
+    """Never raises; a failed picture never stops the text."""
+    try:
+        cached = TELEGRAM_PHOTO_IDS.get(url)
+
+        if cached:
+            result = requests.post(
+                TELEGRAM_BASE_URL + "/sendPhoto",
+                json={"chat_id": chat_id, "photo": cached},
+                timeout=15
+            ).json()
+        else:
+            local = static_path_for(url)
+            if not local:
+                print("Telegram photo send error: file not found")
+                return
+
+            with open(local, "rb") as f:
+                result = requests.post(
+                    TELEGRAM_BASE_URL + "/sendPhoto",
+                    data={"chat_id": chat_id},
+                    files={"photo": (local.rsplit("/", 1)[-1], f, "image/jpeg")},
+                    timeout=20
+                ).json()
+
+        if not result.get("ok"):
+            TELEGRAM_PHOTO_IDS.pop(url, None)
+            print("Telegram photo send error:", str(result.get("description", ""))[:120])
+            return
+
+        sizes = (result.get("result") or {}).get("photo") or []
+        if sizes:
+            TELEGRAM_PHOTO_IDS[url] = sizes[-1].get("file_id")
+    except Exception as e:
+        print("Telegram photo send error:", type(e).__name__)
+
+
 def send_telegram_message(chat_id, reply):
     reply = as_reply(reply)
     payload = {"chat_id": chat_id, "text": reply.text}
@@ -116,16 +172,7 @@ def send_telegram_message(chat_id, reply):
     payload["reply_markup"] = telegram_markup(reply) or menu.telegram_keyboard()
 
     if reply.image:
-        # Picture first (Telegram fetches it from our static/ address).
-        # A failed picture never stops the text.
-        try:
-            requests.post(
-                TELEGRAM_BASE_URL + "/sendPhoto",
-                json={"chat_id": chat_id, "photo": reply.image[0]},
-                timeout=15
-            )
-        except Exception as e:
-            print("Telegram photo send error:", type(e).__name__)
+        send_telegram_photo(chat_id, reply.image[0])
 
     try:
         requests.post(TELEGRAM_BASE_URL + "/sendMessage", json=payload, timeout=10)
